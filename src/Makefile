@@ -368,11 +368,19 @@ CPPLIBS +=
 DBGFLAG := -g
 # Compiler-specific options
 ifeq ($(COMPILER),gnu)
+  # Compilers given in the environment or the command line, e.g. 'CC=clang make ...' or by package managers, are used
+  # as is. Otherwise, gcc and g++. The C compiler should match the one used for FFTW3 (and MPI) libraries; e.g., on
+  # macOS with Apple silicon, gcc (from GCC) and clang pass function arguments differently.
+  ifneq ($(filter default undefined,$(origin CC)),)
+    CC := gcc
+  endif
+  ifneq ($(filter default undefined,$(origin CXX)),)
+    CXX := g++
+  endif
   # produces version string in format like 80203
-  GCC_VERSION := $(shell gcc -dumpfullversion -dumpversion | sed -e 's/\.\([0-9][0-9]\)/\1/g' -e 's/\.\([0-9]\)/0\1/g' \
-    -e 's/^[0-9]\{3,4\}$$/&00/')
-   
-  CC      := gcc
+  GCC_VERSION := $(shell $(CC) -dumpfullversion -dumpversion | sed -e 's/\.\([0-9][0-9]\)/\1/g' \
+    -e 's/\.\([0-9]\)/0\1/g' -e 's/^[0-9]\{3,4\}$$/&00/')
+
   CSTD    := -std=c99
   # in version 4.8 gcc introduced convenient flag for optimizations that do not interfere with debugging
   ifeq "$(shell expr $(GCC_VERSION) \>= 40800)" "1"
@@ -410,7 +418,7 @@ ifeq ($(COMPILER),gnu)
     FLIBS += -lg2c
   endif
 
-  CCPP    := g++
+  CCPP    := $(CXX)
   CPPLIBS := -lstdc++
   # for now we do not want to investigate C++ warnings (since these sources are planned to be replaced by more advanced
   # routines), so we consider the following combination thorough enough
