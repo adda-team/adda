@@ -648,16 +648,18 @@ static void fftInitBeforeD(void)
 #endif
 	planYf_slice=fftw_plan_many_dft(1,&grYint,gridZ,slice_tr,NULL,1,gridY,slice_tr,NULL,1,gridY,FFT_FORWARD,
 		PLAN_FFTW_DM);
+	CheckPlan(planYf_slice,"Yf_slice");
 	planZf_slice=fftw_plan_many_dft(1,&grZint,gridY,slice,NULL,1,gridZ,slice,NULL,1,gridZ,FFT_FORWARD,PLAN_FFTW_DM);
+	CheckPlan(planZf_slice,"Zf_slice");
 	planXf_Dm=fftw_plan_many_dft(1,&grXint,lz_Dm*D2sizeY,D2matrix,NULL,1,gridX,D2matrix,NULL,1,gridX,FFT_FORWARD,
 		PLAN_FFTW_DM);
-	// very similar to Dm, but local_Nz_Rm can be smaller by 1 than lz_Rm
-	if (surface) planXf_Rm=fftw_plan_many_dft(1,&grXint,local_Nz_Rm*R2sizeY,R2matrix,NULL,1,gridX,R2matrix,NULL,1,gridX,
-		FFT_FORWARD,PLAN_FFTW_DM);
-	CheckPlan(planYf_slice,"Yf_slice");
-	CheckPlan(planZf_slice,"Zf_slice");
 	CheckPlan(planXf_Dm,"Xf_Dm");
-	if (surface) CheckPlan(planXf_Rm,"Xf_Rm");
+	// very similar to Dm, but local_Nz_Rm can be smaller by 1 than lz_Rm
+	if (surface) {
+		planXf_Rm=fftw_plan_many_dft(1,&grXint,local_Nz_Rm*R2sizeY,R2matrix,NULL,1,gridX,R2matrix,NULL,1,gridX,
+			FFT_FORWARD,PLAN_FFTW_DM);
+		CheckPlan(planXf_Rm,"Xf_Rm");
+	}
 #elif defined(FFT_TEMPERTON)
 	int nn;
 	size_t size;
@@ -836,12 +838,16 @@ static void fftInitAfterD(void)
 #	endif
 	lot=3*gridZ;
 	planYf=fftw_plan_many_dft(1,&grYint,lot,slices_tr,NULL,1,gridY,slices_tr,NULL,1,gridY,FFT_FORWARD,PLAN_FFTW);
-	if (surface) // same operation, but applied to slicesR_tr
+	CheckPlan(planYf,"Yf");
+	if (surface) { // same operation, but applied to slicesR_tr
 		planYRf=fftw_plan_many_dft(1,&grYint,lot,slicesR_tr,NULL,1,gridY,slicesR_tr,NULL,1,gridY,FFT_FORWARD,PLAN_FFTW);
+		CheckPlan(planYRf,"YRf");
+	}
 #	ifdef PRECISE_TIMING
 	GET_SYSTEM_TIME(tvp+1);
 #	endif
 	planYb=fftw_plan_many_dft(1,&grYint,lot,slices_tr,NULL,1,gridY,slices_tr,NULL,1,gridY,FFT_BACKWARD,PLAN_FFTW);
+	CheckPlan(planYb,"Yb");
 #	ifdef PRECISE_TIMING
 	GET_SYSTEM_TIME(tvp+2);
 #	endif
@@ -852,12 +858,17 @@ static void fftInitAfterD(void)
 	howmany_dims[1].n=boxY;
 	howmany_dims[1].is=howmany_dims[1].os=gridZ;
 	planZf=fftw_plan_guru_dft(1,&dims,2,howmany_dims,slices,slices,FFT_FORWARD,PLAN_FFTW);
+	CheckPlan(planZf,"Zf");
 	// same operation but for slicesR and inverse transform (since correlation is computed instead of convolution)
-	if (surface) planZRf=fftw_plan_guru_dft(1,&dims,2,howmany_dims,slicesR,slicesR,FFT_BACKWARD,PLAN_FFTW);
+	if (surface) {
+		planZRf=fftw_plan_guru_dft(1,&dims,2,howmany_dims,slicesR,slicesR,FFT_BACKWARD,PLAN_FFTW);
+		CheckPlan(planZRf,"ZRf");
+	}
 #	ifdef PRECISE_TIMING
 	GET_SYSTEM_TIME(tvp+3);
 #	endif
 	planZb=fftw_plan_guru_dft(1,&dims,2,howmany_dims,slices,slices,FFT_BACKWARD,PLAN_FFTW);
+	CheckPlan(planZb,"Zb");
 #	ifdef PRECISE_TIMING
 	GET_SYSTEM_TIME(tvp+4);
 #	endif
@@ -868,20 +879,12 @@ static void fftInitAfterD(void)
 	howmany_dims[1].n=boxY;
 	howmany_dims[1].is=howmany_dims[1].os=gridX;
 	planXf=fftw_plan_guru_dft(1,&dims,2,howmany_dims,Xmatrix,Xmatrix,FFT_FORWARD,PLAN_FFTW);
+	CheckPlan(planXf,"Xf");
 #	ifdef PRECISE_TIMING
 	GET_SYSTEM_TIME(tvp+5);
 #	endif
 	planXb=fftw_plan_guru_dft(1,&dims,2,howmany_dims,Xmatrix,Xmatrix,FFT_BACKWARD,PLAN_FFTW);
-	CheckPlan(planYf,"Yf");
-	CheckPlan(planYb,"Yb");
-	CheckPlan(planZf,"Zf");
-	CheckPlan(planZb,"Zb");
-	CheckPlan(planXf,"Xf");
 	CheckPlan(planXb,"Xb");
-	if (surface) {
-		CheckPlan(planYRf,"YRf");
-		CheckPlan(planZRf,"ZRf");
-	}
 #	ifdef PRECISE_TIMING
 	GET_SYSTEM_TIME(tvp+6);
 	// print precise timing of FFT planning
