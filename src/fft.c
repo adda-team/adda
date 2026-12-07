@@ -617,6 +617,20 @@ int fftFit(int x,int divis)
 
 //======================================================================================================================
 
+#ifdef FFTW3
+static void CheckPlan(const fftw_plan plan,const char * restrict name)
+/* FFTW3 returns NULL when it cannot create a plan, and fftw_execute on it then segfaults. Normally, this should not
+ * happen, but it does if, e.g., ADDA and the FFTW3 library were compiled with compilers that pass function arguments
+ * differently (seen with a GCC and a clang on macOS on Apple silicon)
+ */
+{
+	if (plan==NULL) LogError(ALL_POS,"FFTW3 failed to create plan '%s'. Probably, ADDA and the FFTW3 library were "
+		"compiled with incompatible compilers. Try to compile ADDA with the same compiler (CC) as FFTW3",name);
+}
+
+//======================================================================================================================
+#endif
+
 static void fftInitBeforeD(void)
 // initialize fft before initialization of Dmatrix
 {
@@ -640,6 +654,10 @@ static void fftInitBeforeD(void)
 	// very similar to Dm, but local_Nz_Rm can be smaller by 1 than lz_Rm
 	if (surface) planXf_Rm=fftw_plan_many_dft(1,&grXint,local_Nz_Rm*R2sizeY,R2matrix,NULL,1,gridX,R2matrix,NULL,1,gridX,
 		FFT_FORWARD,PLAN_FFTW_DM);
+	CheckPlan(planYf_slice,"Yf_slice");
+	CheckPlan(planZf_slice,"Zf_slice");
+	CheckPlan(planXf_Dm,"Xf_Dm");
+	if (surface) CheckPlan(planXf_Rm,"Xf_Rm");
 #elif defined(FFT_TEMPERTON)
 	int nn;
 	size_t size;
@@ -854,6 +872,16 @@ static void fftInitAfterD(void)
 	GET_SYSTEM_TIME(tvp+5);
 #	endif
 	planXb=fftw_plan_guru_dft(1,&dims,2,howmany_dims,Xmatrix,Xmatrix,FFT_BACKWARD,PLAN_FFTW);
+	CheckPlan(planYf,"Yf");
+	CheckPlan(planYb,"Yb");
+	CheckPlan(planZf,"Zf");
+	CheckPlan(planZb,"Zb");
+	CheckPlan(planXf,"Xf");
+	CheckPlan(planXb,"Xb");
+	if (surface) {
+		CheckPlan(planYRf,"YRf");
+		CheckPlan(planZRf,"ZRf");
+	}
 #	ifdef PRECISE_TIMING
 	GET_SYSTEM_TIME(tvp+6);
 	// print precise timing of FFT planning
