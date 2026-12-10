@@ -1,4 +1,4 @@
-# Main makefile for ADDA
+# Main Makefile for ADDA
 # Requires GNU make (at least 3.81) to execute. 
 # Actual compiling goes in folders 'seq', 'mpi', and 'ocl' for sequential, parallel (MPI), and OpenCL (GPU accelerated)
 # version respectively
@@ -16,14 +16,29 @@
 # <http://www.gnu.org/licenses/>.
 
 #=======================================================================================================================
-# !!! This makefile accepts environmental variables CFLAGS, FFLAGS, CPPFLAGS, LDFLAGS, and LDLIBS. First three are
-# passed to C, Fortran, and C++ compiler respectively, and last two are passed to the linker. Values specified below are
-# added to the values given by the environment. This can be used in invocation of make as: 
-# > export CFLAGS=...; make ...
-# These variables can also be given in the command line to make, but it will override all values specified in this
-# Makefile. This is especially critical for CFLAGS which should be overridden only with much care, including all
-# relevant flags in the new value. Moreover, all other variables can be overridden by command line option to make. In
-# particular, this can be relevant for specifying a different version of the compiler (see below).
+# !!! This Makefile accepts (can be controlled by) the following environmental variables. First, standared ones: 
+# CFLAGS, FFLAGS, CXXFLAGS are passed to C, Fortran, and C++ compiler, respectively,
+# LDFLAGS and LDLIBS are passed to the linker. The given values (if any) are further supplemented below. The setting of
+# environment variables can be done together with the invocation of make, e.g.:
+# > CFLAGS=... make ...
+# Alternatively, they can also be given in the command line to make (i.e., make CFLAGS=... ...), but it will override
+# all values specified (added) in this Makefile. This is especially critical for CFLAGS which should be overridden only
+# with much care, including all relevant flags in the new value.
+# Such override can be used for any other variables inside this Makefile (assuming you know what you are doing).
+#
+# CPPFLAGS (C preprocessor flags) from the environment (command line) are passed to all compiler invocations
+# without any updates in the Makefiles (so no issues with overriding).
+#
+# CC, CXX, and FC define the actual compiler executables. If not, the values given below are used (see COMPILER below),
+# MPICC defines the MPI wrapper for C compiler (see mpi/Makefile).
+#
+# FFTW3_INC_PATH and FFTW3_LIB_PATH define paths to headers and libraries of FFTW3 (can also be set below)
+#
+# ADDA-specific variables (explaned and can be set below):
+# FORT_LIB_PATH - path to Fortran libraries 
+# EXTRA_FLAGS is passed to all compilers and the linker
+# OPTIONS define the compilation mode and features
+# COMPILER defines the compiler profile
 #=======================================================================================================================
 
 # Test version and features of GNU make
@@ -35,16 +50,21 @@ ifeq ($(filter else-if,$(.FEATURES)),)
 endif
 
 # Parallelization options. The number can be adjusted according to the number of cores. Alternatively, it can be turned
-# of (overridden) by adding -j1 to the make invocation
+# off (overridden) by adding -j1 to the make invocation
 MAKEFLAGS += -j8
 ifneq ($(filter output-sync,$(.FEATURES)),)
 # this compromises clearness of the output with interactivity. --output-sync=recurse is the most robust, but the
 # ouput will appear only at the end (for such scenarios, one can use -s instead)
   MAKEFLAGS += --output-sync=target --no-print-directory
 endif
+
 #=======================================================================================================================
 # Fixed definitions for non-compilation targets
 #=======================================================================================================================
+
+# Note on cpp vs. cxx. We follow the standard historic naming conventions, which are inconsistent to each other. 
+# All variables inside makefiles are named with CXX prefix, according to the standard for CXX and CXXFLAGS. 
+# However, we use NO_CPP flag in agreement with .cpp file extension and src/cpp folder in ADDA tree.
 
 SHELL      := /bin/sh
 # Separate directories to store Makefiles and .o and .d files for sequential and MPI executables
@@ -60,11 +80,11 @@ NONTRIVIAL := all seq mpi ocl
 # Files to store last-used command lines for linker, C and Fortran compilers
 LDOPTSFILE  := .ldopts
 COPTSFILE   := .copts
-CPPOPTSFILE := .cppopts
+CXXOPTSFILE := .cxxopts
 FOPTSFILE   := .fopts
 # this is to simplify cleaning commands
-OPTSFILES   := $(LDOPTSFILE) $(COPTSFILE) $(FOPTSFILE) $(CPPOPTSFILE)
-# Common makefile to be included from the specific makefiles for seq and mpi version
+OPTSFILES   := $(LDOPTSFILE) $(COPTSFILE) $(FOPTSFILE) $(CXXOPTSFILE)
+# Common makefile to be included from the child Makefiles
 COMMONMK    := ../common.mk
 
 #=======================================================================================================================
@@ -80,8 +100,8 @@ COMMONMK    := ../common.mk
 # Below are flags and options specific for compilation. If compiling with MPI or OpenCL support please also look at
 # control sections in files 'mpi/Makefile' and 'ocl/Makefile' respectively.
 
-# Everything from here down to the main action part of this makefile is skipped if targets specified in the command line
-# to this makefile do not imply compilation.
+# Everything from here down to the main action part of this Makefile is skipped if targets specified in the command line
+# do not imply compilation.
 ifneq ($(if $(MAKECMDGOALS),$(if $(filter $(NONTRIVIAL),$(MAKECMDGOALS)),1,),1),)
 #=======================================================================================================================
 
@@ -101,7 +121,7 @@ VALID_OPTS := DEBUG DEBUGFULL FFT_TEMPERTON PRECISE_TIMING NOT_USE_LOCK ONLY_LOC
 #override OPTIONS += DEBUGFULL
 
 # Not clear if that is beneficial
-#OPTIONS += USE_SSE3
+#override OPTIONS += USE_SSE3
 
 # Temperton FFT (fft.h).
 #override OPTIONS += FFT_TEMPERTON
@@ -140,7 +160,7 @@ VALID_OPTS := DEBUG DEBUGFULL FFT_TEMPERTON PRECISE_TIMING NOT_USE_LOCK ONLY_LOC
 # Uses clBLAS library for iterative solver (currently, only in BiCG, no effect on the other methods)
 #override OPTIONS += OCL_BLAS
 
-# By default, this Makefile invokes a Bash script that will determine the current subversion revision and pass it to
+# By default, this Makefile invokes a Bash script that will determine the current git commit hash and pass it to
 # ADDA source (so it is produced in the output of 'adda -V'. If this causes any problems (including significant delays),
 # the functionality can be disabled by uncommenting the following line.
 #override OPTIONS += NO_GITHASH
@@ -150,15 +170,20 @@ VALID_OPTS := DEBUG DEBUGFULL FFT_TEMPERTON PRECISE_TIMING NOT_USE_LOCK ONLY_LOC
 #override OPTIONS += HOMEBREW
 
 # ---Compilers---
-# Choose one of the following. Can also be specified from command line to make (see explanation above for OPTIONS),
-# overriding definition below. To specify a different version of the compiler, e.g. 'gcc-4.7' instead of 'gcc', use
-# command 'make CC=gcc-4.7' (analogously for Fortran and C++ compilers).
-# gnu - tested for multiple versions starting from 3.2.3, but recently only 4.8 and higher
+# The COMPILER setting separates a compiler family/profile from the actual executable names (or versions). It selects
+# the profile's compilation options, optimization levels, warnings, and libraries, while CC, CXX, and FC select the
+# actual C, C++, and Fortran invocations. Default values of those are contained in each profile, but they are overriden
+# by anything coming from the environment.
+# For any modern compilers, e.g., clang or clang-based, it is recommended first to try the GNU profile with appropriate
+# CC=..., etc., hoping that it will recognize GNU options reasonably well. If it does not work, create a new profile.
+#
+# We assume that all compilers support -isystem, which is used instead of -I to suppress warnings from external headers.
+# Such warnings were noticed, e.g., in Microsoft MPI headers.
+# 
+# Choose one of the following
+# gnu - tested for multiple versions starting from 3.2.3
 # intel (Intel C++ and Fortran Compilers Classic) - tested for versions starting from 9.0, but recently only on 2021.1
-# intelX (Intel oneAPI C++ Compiler, based on LLVM, and new Fortran compiler) - tested on version 2021.1 
-# compaq - tested on Compaq C V6.5-303 (dtk) - last tested in 2007
-# ibm - tested on xlc 8.0 - last tested in 2008
-# hpux - tested on ia64
+# intelX (Intel oneAPI C++ Compiler, based on LLVM, and new Fortran compiler) - tested on version 2021.1
 # other -
 COMPILER := gnu
 
@@ -206,7 +231,7 @@ FSOURCE := d07hre.f d09hre.f d113re.f d132re.f dadhre.f dchhre.f dcuhre.f dfshre
            propaesplibreintadda.f
 F90SOURCE := bessel.f90
 # C++ files are located in src/cpp folder, other files may be added below
-CPPSOURCE :=
+CXXSOURCE :=
 
 # All object files and dependencies are defined in common.mk after the source lists are finalized
 
@@ -214,11 +239,11 @@ CPPSOURCE :=
 # child Makefiles
 PARENT    := ..
 FFOLDER   := fort
-CPPFOLDER := cpp
+CXXFOLDER := cpp
 
 LDLIBS    += -lm
 DEPFLAG   := -MD
-# Fortran and C++ sources generate a lot of warnings, we do not plan to investigate them
+# Fortran sources generate a lot of warnings, we do not plan to investigate them
 FWARN     := -w
 
 #=======================================================================================================================
@@ -226,6 +251,10 @@ FWARN     := -w
 #=======================================================================================================================
 #
 # Process OPTIONS
+# CDEFS used below is conceptually similar to CPPFLAGS, but only for C compiler (since it is the core code). Adding them
+# to CPPFLAGS instead may work, since Fortran and C++ sources are not expected to be affected, but we never tested it
+# and some other auxiliary code may be added with this languages in the future.
+
 # Produce warnings if any of OPTIONS are not present in VALID_OPTS list
 $(foreach var,$(filter-out $(VALID_OPTS),$(OPTIONS)),\
               $(warning The option '$(var)' is not recognized. Please check the spelling.))
@@ -274,7 +303,7 @@ else
     $(info FFTW3)
     LDLIBS += -lfftw3
     ifdef FFTW3_INC_PATH
-      CFLAGS += -I$(FFTW3_INC_PATH)
+      CFLAGS += -isystem $(FFTW3_INC_PATH)
     endif
     ifdef FFTW3_LIB_PATH
       LDFLAGS += -L$(FFTW3_LIB_PATH)
@@ -303,8 +332,8 @@ endif
 ifneq ($(filter NO_FORTRAN,$(OPTIONS)),)
   $(info Without Fortran sources)
   CDEFS += -DNO_FORTRAN
-  FSOURCE =
-  F90SOURCE =
+  FSOURCE :=
+  F90SOURCE :=
 else
   ifdef FORT_LIB_PATH
     LDFLAGS += -L$(FORT_LIB_PATH)
@@ -313,7 +342,7 @@ endif
 ifneq ($(filter NO_CPP,$(OPTIONS)),)
   $(info Without C++ sources)
   CDEFS += -DNO_CPP
-  CPPSOURCE =
+  CXXSOURCE :=
 endif
 ifneq ($(filter OVERRIDE_STDC_TEST,$(OPTIONS)),)
   $(info Overriding test for C99 conformance)
@@ -344,7 +373,7 @@ else
 endif
 ifneq ($(filter HOMEBREW,$(OPTIONS)),)
   # Explicit paths for dependencies installed with Homebrew
-  CFLAGS   += -I$(HOMEBREW_PREFIX)/include
+  CFLAGS   += -isystem $(HOMEBREW_PREFIX)/include
   LDFLAGS  += -L$(HOMEBREW_PREFIX)/lib
 endif
 # Process EXTRA_FLAGS
@@ -352,35 +381,28 @@ ifneq ($(strip $(EXTRA_FLAGS)),)
   $(info Extra compiler options: '$(EXTRA_FLAGS)')
   CFLAGS   += $(EXTRA_FLAGS)
   FFLAGS   += $(EXTRA_FLAGS)
-  CPPFLAGS += $(EXTRA_FLAGS)
+  CXXFLAGS += $(EXTRA_FLAGS)
   LDFLAGS  += $(EXTRA_FLAGS)
 endif
 
 # By default Fortran anc C++ optimization options are the same as C, but specific options can be used for some compilers
-# below. This definition creates a permanent link, so further changes to COPT affect FOPT and CPPOPT as well.
+# below. This definition creates a permanent link, so further changes to COPT affect FOPT and CXXOPT as well.
 FOPT   = $(COPT)
-CPPOPT = $(COPT)
+CXXOPT = $(COPT)
 # This is for additional libraries that may be needed when using C linker on Fortran or C++ sources (using Fortran or
 # C++ linker may also cause some problems, i.e. for MPI mode). Particular values are assigned for each compiler below.
 FLIBS   +=
-CPPLIBS +=
+CXXLIBS +=
 # Debugging flag is assumed the same for all compilers
 DBGFLAG := -g
+# Select the supplied default only when the variable came from GNU Make itself or is undefined
+compiler_default = $(if $(filter default undefined,$(origin $(1))),$(2),$($(1)))
 # Compiler-specific options
 ifeq ($(COMPILER),gnu)
-  # Compilers given in the environment or the command line, e.g. 'CC=clang make ...' or by package managers, are used
-  # as is. Otherwise, gcc and g++. The C compiler should match the one used for FFTW3 (and MPI) libraries; e.g., on
-  # macOS with Apple silicon, gcc (from GCC) and clang pass function arguments differently.
-  ifneq ($(filter default undefined,$(origin CC)),)
-    CC := gcc
-  endif
-  ifneq ($(filter default undefined,$(origin CXX)),)
-    CXX := g++
-  endif
+  CC  := $(call compiler_default,CC,gcc)
   # produces version string in format like 80203
   GCC_VERSION := $(shell $(CC) -dumpfullversion -dumpversion | sed -e 's/\.\([0-9][0-9]\)/\1/g' \
     -e 's/\.\([0-9]\)/0\1/g' -e 's/^[0-9]\{3,4\}$$/&00/')
-
   CSTD    := -std=c99
   # in version 4.8 gcc introduced convenient flag for optimizations that do not interfere with debugging
   ifeq "$(shell expr $(GCC_VERSION) \>= 40800)" "1"
@@ -399,87 +421,53 @@ ifeq ($(COMPILER),gnu)
   ifeq "$(shell expr $(GCC_VERSION) \>= 40702)" "1"
     CWARN += -pedantic
   endif
-  
+
   # On Windows (with MinGW) there is certain motivation to link Fortran libraries statically, since otherwise three
   # DLLs (total size about 1.5MB) need to be distributed together with executables. Static linking increases the size
   # of ADDA by about 0.4MB, but we distribute at least 5 executables (not counting misc/). Moreover, complete static
   # linking is inconvenient since FFTW3 static libraries are not easily available for Windows (need to be recompiled
-  # manually). Selective static linking can be achived by surrounding '-l...' flags in '-Wl,-Bstatic' ... 
+  # manually). Selective static linking can be achived by surrounding '-l...' flags in '-Wl,-Bstatic' ...
   # '-Wl,-Bdynamic', but we do not do it here.
   #
   # Use gfortran if available (GCC 4 and later), otherwise try g77
   ifeq ($(shell which gfortran > /dev/null 2>&1 && echo 0),0)
-    CF    := gfortran
+    FC    := $(call compiler_default,FC,gfortran)
     FLIBS += -lgfortran
   else
     # This is not expected to work for f90 sources but we keep it for now
     $(warning Cannot locate gfortran - trying to continue with g77. If any issues arise, install gfortran)
-    CF    := g77
+    FC    := $(call compiler_default,FC,g77)
     FLIBS += -lg2c
   endif
 
-  CCPP    := $(CXX)
-  CPPLIBS := -lstdc++
+  CXX     := $(call compiler_default,CXX,g++)
+  CXXLIBS := -lstdc++
   # for now we do not want to investigate C++ warnings (since these sources are planned to be replaced by more advanced
   # routines), so we consider the following combination thorough enough
-  CPPWARN := -Wall -Wextra
+  CXXWARN := -Wall -Wextra
 else ifeq ($(COMPILER),intel)
-  CC    := icc
+  CC    := $(call compiler_default,CC,icc)
   CSTD  := -std=c99
   COPT1 := -O1
   COPT2 := -Ofast
   # remove 2259 to diagnose silent conversion between doublecomplex and double, but it will cause false positives
-  CWARN := -Wcheck -w3 -diag-disable 1418,1419,1572,2259,2282,11074,11076 
-  CF    := ifort
+  CWARN := -Wcheck -w3 -diag-disable 1418,1419,1572,2259,2282,11074,11076
+  FC    := $(call compiler_default,FC,ifort)
   #FLIBS := -lifcore
-  CCPP  := icpc
-  #CPPLIBS += -lstdc++
-  CPPWARN := -Wcheck -w3 -diag-disable 279,1418,1419,11074,11076
+  CXX   := $(call compiler_default,CXX,icpc)
+  #CXXLIBS += -lstdc++
+  CXXWARN := -Wcheck -w3 -diag-disable 279,1418,1419,11074,11076
 else ifeq ($(COMPILER),intelX)
-  CC    := icx
+  CC    := $(call compiler_default,CC,icx)
   CSTD  := -std=c99
   COPT1 := -O1
   COPT2 := -Ofast
   CWARN := -Wall -Wno-implicit-const-int-float-conversion -Wno-misleading-indentation
-  CF    := ifx
-  CCPP  := icpx
-  CPPWARN := -Wall
+  FC    := $(call compiler_default,FC,ifx)
+  CXX   := $(call compiler_default,CXX,icpx)
+  CXXWARN := -Wall
   # it seems that icpx relies on gcc stdc++ library anyway, but icc not always adds it during linking
-  CPPLIBS += -lstdc++
-else ifeq ($(COMPILER),compaq)
-  # This compiler was not tested since 2007. In particular, warning options may not fit exactly the C99 standard, to
-  # which the code was transferred. Its support for 64 bit compilations is also undefined. No C++ compiler is defined.
-  # If you happen to use this compiler, please report results to the authors.
-  CC    := cc
-  CF    := f77
-  #CSTD  = -std=c99
-  COPT1 := -O1
-  COPT2 := -fast
-  CWARN := -w0 -msg_disable nestedcomment,unknownpragma,unreachcode
-else ifeq ($(COMPILER),ibm)
-  # This compiler was not tested since 2008. In particular, it is not clear, whether and what FLIBS should be used. No
-  # C++ compiler is defined. If you happen to use this compiler, please report results to the authors.
-  #
-  # -O5 implies "-arch=auto", which tunes compilation exclusively for the host machine. However, it will not work in
-  # some configurations. Then use '-O3 -qarch=... -qtune=...' instead
-  CC    := xlc
-  CF    := xlf
-  CSTD  := -qlanglvl=extc99
-  COPT1 := -O1
-  COPT2 := -O3 -qcache=auto
-  DEPFLAG := -qmakedep=gcc
-  CWARN   := -qsuppress=1506-224:1506-342:1500-036
-else ifeq ($(COMPILER),hpux)
-  # This compiler was not tested since 2010. In particular, no C++ compiler is defined.  If you  happen to use this
-  # compiler, please report results to the authors.
-  CC    := cc
-  CF    := f90
-  CSTD  := -AC99
-  COPT1 := +O1 +DD64
-  COPT2 := +O3 +DD64
-  DEPFLAG := +Md
-  CWARN :=
-  CFLAGS += -DNOT_USE_LOCK
+  CXXLIBS += -lstdc++
 else ifeq ($(COMPILER),other)
 # add here definitions corresponding to 'other' compiler, if you want to use it.
 else
@@ -491,7 +479,7 @@ $(info Compiler set '$(COMPILER)')
 ifeq ($(DBGLVL),0)
 # the following two options (-w) are assumed universal across all compilers
   CWARN   := -w
-  CPPWARN := -w
+  CXXWARN := -w
   LDFLAGS += -w
   COPT    := $(COPT2)
   DBGFLAG :=
@@ -500,13 +488,13 @@ else ifeq ($(DBGLVL),1)
 else ifeq ($(DBGLVL),2)
   COPT   :=
   FOPT   :=
-  CPPOPT :=
+  CXXOPT :=
 endif
 # Finalize option flags; these aggregates are used as a whole furher on
 # LDFLAGS is finalized in common.mk
 CFLAGS   += $(COPT) $(CWARN) $(DBGFLAG) $(CSTD) $(CDEFS)
 FFLAGS   += $(FOPT) $(FWARN) $(DBGFLAG)
-CPPFLAGS += $(CPPOPT) $(CPPWARN) $(DBGFLAG)
+CXXFLAGS += $(CXXOPT) $(CXXWARN) $(DBGFLAG)
 
 $(info ----------------------------)
 
@@ -539,7 +527,7 @@ clean: cleanseq cleanmpi cleanocl
 
 cleanruns: cleanrunsseq cleanrunsmpi cleanrunsocl
 
-# 'clean' commands are executed here to keep them simple. Child makefiles are used only for compilation and thus contain
+# 'clean' commands are executed here to keep them simple. Child Makefiles are used only for compilation and thus contain
 # quite heavy processing.
 cleanseq:
 	@echo "Removing sequential compiled files"

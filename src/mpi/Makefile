@@ -1,5 +1,5 @@
 # Makefile for MPI version of ADDA
-# Most options are defined in Makefile
+# Most options are defined in the main Makefile
 #
 # Copyright (C) ADDA contributors
 # This file is part of ADDA.
@@ -58,23 +58,23 @@ ifeq ($(MPICC),$(CC))
                 indicated by ADDA will probably be incorrect)
     endif
     
-    CFLAGS += -I'$(MSMPI_INC)'
+    CFLAGS += -isystem '$(MSMPI_INC)'
     LDFLAGS += -L'$(MSMPI_LIB64)'
     LDLIBS += -lmsmpi
   else
     # Depending on a particular MPI installation one may need to manually specify paths to MPI headers and libraries.
     # Path should be absolute or relative to the location of this Makefile.
-    #CFLAGS += -I"C:/Program Files/MPICH2/include"
+    #CFLAGS += -isystem "C:/Program Files/MPICH2/include"
     #LDFLAGS += -L"C:/Program Files/MPICH2/lib"
     LDLIBS += -lmpi
   endif
 # If MPI compiler wrapper is used, environmental variables are set to define C compiler and linker
 else
   # for MPICH
-  export MPICH_CC = $(CC)
-  export MPICH_CLINKER = $(CC)
+  export MPICH_CC := $(CC)
+  export MPICH_CLINKER := $(CC)
   # for Open MPI
-  export OMPI_CC = $(CC)
+  export OMPI_CC := $(CC)
 endif
 
 #=======================================================================================================================
@@ -87,7 +87,7 @@ CSOURCE += matvec.c
 
 PROG   := $(PROGMPI)
 MYCC   := $(MPICC)
-MYCF   := $(CF)
-MYCCPP := $(CCPP)
+MYFC   := $(FC)
+MYCXX  := $(CXX)
 
 include $(COMMONMK)

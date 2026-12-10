@@ -1,5 +1,5 @@
 # Common part of makefiles for different versions of ADDA
-# All options are defined in Makefile and specific makefiles
+# All options are defined in the main and version-specific Makefiles
 #
 # Copyright (C) ADDA contributors
 # This file is part of ADDA.
@@ -21,24 +21,27 @@ COBJECTS   := $(CSOURCE:.c=.o)
 CDEPEND    := $(CSOURCE:.c=.d)
 FOBJECTS   := $(FSOURCE:.f=.o)
 F90OBJECTS := $(F90SOURCE:.f90=.o)
-CPPOBJECTS := $(CPPSOURCE:.cpp=.o)
+CXXOBJECTS := $(CXXSOURCE:.cpp=.o)
 
 # if Fortran sources are used, Fortran libraries are added
 ifneq ($(strip $(FSOURCE)),)
   LDLIBS += $(FLIBS)
 endif
 # if C++ sources are used, C++ libraries are added
-ifneq ($(strip $(CPPSOURCE)),)
-  LDLIBS += $(CPPLIBS)
+ifneq ($(strip $(CXXSOURCE)),)
+  LDLIBS += $(CXXLIBS)
 endif
 # finalize LDFLAGS, the rest was done in the main Makefile
 LDFLAGS  += $(LDLIBS)
 
+# We use variables MYCC, MYFC, and MYCXX to enable compiler selection depending on compilation modes.
+# The construction is general, but so far it is used only for MPI version, where MPICC is sometimes used instead of CC.
+
 # The following are used to track whether recompilation of corresponding parts is required
 LDCMD  := $(MYCC) $(LDFLAGS)
 CCMD   := $(MYCC) $(CFLAGS)
-FCMD   := $(MYCF) $(FFLAGS)
-CPPCMD := $(MYCCPP) $(CPPFLAGS)
+FCMD   := $(MYFC) $(FFLAGS)
+CXXCMD := $(MYCXX) $(CXXFLAGS)
 
 READ_FILE = $(shell if [ -f $(1) ]; then cat $(1); fi)
 
@@ -51,15 +54,16 @@ endif
 ifneq ($(call READ_FILE,$(FOPTSFILE)),$(FCMD))
   $(shell rm -f $(FOPTSFILE))
 endif
-ifneq ($(call READ_FILE,$(CPPOPTSFILE)),$(CPPCMD))
-  $(shell rm -f $(CPPOPTSFILE))
+ifneq ($(call READ_FILE,$(CXXOPTSFILE)),$(CXXCMD))
+  $(shell rm -f $(CXXOPTSFILE))
 endif
 
 vpath %.c $(PARENT)
-vpath %.cpp $(PARENT)/$(CPPFOLDER)
+vpath %.cpp $(PARENT)/$(CXXFOLDER)
 vpath %.h $(PARENT)
 vpath %.f $(PARENT)/$(FFOLDER)
 vpath %.f90 $(PARENT)/$(FFOLDER)
+
 #=======================================================================================================================
 # Main action part
 #=======================================================================================================================
@@ -67,23 +71,23 @@ vpath %.f90 $(PARENT)/$(FFOLDER)
 .DELETE_ON_ERROR:
 
 # C linker is used, while Fortran and C++ is handled by addition of libraries for linking
-$(PROG): $(COBJECTS) $(FOBJECTS) $(F90OBJECTS) $(CPPOBJECTS) $(LDOPTSFILE)
+$(PROG): $(COBJECTS) $(FOBJECTS) $(F90OBJECTS) $(CXXOBJECTS) $(LDOPTSFILE)
 	@echo "Building $@"
-	$(MYCC) -o $@ $(COBJECTS) $(FOBJECTS) $(F90OBJECTS) $(CPPOBJECTS) $(LDFLAGS)
+	$(MYCC) -o $@ $(COBJECTS) $(FOBJECTS) $(F90OBJECTS) $(CXXOBJECTS) $(LDFLAGS)
 
 $(COBJECTS): %.o: %.c $(COPTSFILE)
-	$(MYCC) -c $(CFLAGS) $(DEPFLAG) $<
+	$(MYCC) -c $(CPPFLAGS) $(CFLAGS) $(DEPFLAG) $<
 
 # Dependencies are only generated for C and C++ sources; we assume that each Fortran file is completely independent or
 # all of the files from dependent set are compiled at once.
 $(FOBJECTS): %.o: %.f $(FOPTSFILE)
-	$(MYCF) -c $(FFLAGS) $<
+	$(MYFC) -c $(CPPFLAGS) $(FFLAGS) $<
 	
 $(F90OBJECTS): %.o: %.f90 $(FOPTSFILE)
-	$(MYCF) -c $(FFLAGS) $<
+	$(MYFC) -c $(CPPFLAGS) $(FFLAGS) $<
 
-$(CPPOBJECTS): %.o: %.cpp $(CPPOPTSFILE)
-	$(MYCCPP) -c $(CPPFLAGS) $(DEPFLAG) $<
+$(CXXOBJECTS): %.o: %.cpp $(CXXOPTSFILE)
+	$(MYCXX) -c $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAG) $<
 
 # Special rule for generation of stringified CL source. Used only for ocl. All relevant variables are defined in
 # ocl/Makefile
@@ -102,8 +106,8 @@ $(FOPTSFILE):
 	@echo Fortran sources need to be recompiled
 	echo -n "$(subst ",\",$(FCMD))" > $@
 
-$(CPPOPTSFILE):
+$(CXXOPTSFILE):
 	@echo C++ sources need to be recompiled
-	echo -n "$(subst ",\",$(CPPCMD))" > $@
+	echo -n "$(subst ",\",$(CXXCMD))" > $@
 
 -include $(CDEPEND)

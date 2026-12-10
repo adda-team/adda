@@ -1,5 +1,5 @@
 # Makefile for ocl version of ADDA
-# Most options are defined in Makefile
+# Most options are defined in the main Makefile
 #
 # Copyright (C) ADDA contributors
 # This file is part of ADDA.
@@ -21,8 +21,8 @@
 # Depending on a particular OpenCL installation one may need to manually specify paths to corresponding headers and
 # libraries. Path should be absolute or relative to the location of this Makefile.
 # On Windows it is also possible to link to OpenCL.dll directly (but not if it is located in C:/Windows/System32).
-#CFLAGS += -I"C:/msys/local/OpenCL-Headers"
-#CFLAGS += -I"C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v3.2/include"
+#CFLAGS += -isystem "C:/msys/local/OpenCL-Headers"
+#CFLAGS += -isystem "C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v3.2/include"
 #LDFLAGS += -L"C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v3.2/lib/Win32"
 
 # This workaround is to disable linker warnings when linking against 32-bit OpenCL.dll on 64-bit Windows. The issue 
@@ -36,7 +36,7 @@ ifneq ($(filter SPARSE,$(OPTIONS)),)
 else # the following is only for non-sparse mode
   ifneq ($(filter CLFFT_APPLE,$(OPTIONS)),)
     ifeq ($(filter NO_CPP,$(OPTIONS)),)
-      CPPSOURCE += fft_execute.cpp fft_setup.cpp fft_kernelstring.cpp
+      CXXSOURCE += fft_execute.cpp fft_setup.cpp fft_kernelstring.cpp
       CFLAGS    += -DCLFFT_APPLE
     else
       $(error Apple clFFT (CLFFT_APPLE) is implemented in C++, hence incompatible with NO_CPP)
@@ -45,7 +45,7 @@ else # the following is only for non-sparse mode
     # Depending on a particular clFFT installation one may need to manually specify paths to its headers and 
     # libraries. Path should be absolute or relative to the location of this Makefile.
     # On Windows (as in example below) it is recommended to link to *.dll instead of *.lib
-    #CFLAGS  += -I"C:/msys/local/clFFT-2.12.2/include"
+    #CFLAGS  += -isystem "C:/msys/local/clFFT-2.12.2/include"
     #LDFLAGS += -L"C:/msys/local/clFFT-2.12.2/bin"
   
     LDLIBS += -lclFFT
@@ -65,7 +65,7 @@ else # the following is only for non-sparse mode
     # Depending on a particular clBLAS installation one may need to manually specify paths to its headers and 
     # libraries. Path should be absolute or relative to the location of this Makefile.
     # On Windows (as in example below) it is recommended to link to *.dll instead of *.lib
-    #CFLAGS  += -I"C:/msys/local/clBLAS-2.12.0/include"
+    #CFLAGS  += -isystem "C:/msys/local/clBLAS-2.12.0/include"
     #LDFLAGS += -L"C:/msys/local/clBLAS-2.12.0/bin"
     
     LDLIBS += -lclBLAS
@@ -115,7 +115,7 @@ vpath %.cl $(PARENT)
 
 PROG   := $(PROGOCL)
 MYCC   := $(CC)
-MYCF   := $(CF)
-MYCCPP := $(CCPP)
+MYFC   := $(FC)
+MYCXX  := $(CXX)
 
 include $(COMMONMK)
