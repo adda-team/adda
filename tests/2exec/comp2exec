@@ -3,7 +3,7 @@
 # GNU General Public License version 3
 #
 # Performs system (black-box) testing of ADDA by comparing the simulation results between different versions/modes
-# --First parameter-- is seq (default), mpi, mpi_seq, ocl, or ocl_seq.
+# --First parameter-- is seq (default), mpi, mpi_seq, ocl, ocl_seq, cuda, or cuda_seq.
 # One-word mode compares corresponding current version with previous stable version (e.g. 1.0) - some differences are
 # expected. However, they can be silenced by proper tuning of CMDIGNORE and OLDIGNORE. Moreover, these modes require a 
 # reference executable of ADDA. The latter is available out of the box on Windows, but need to be separately compiled
@@ -32,7 +32,7 @@
 # first line is exclusive flags (use at most one together with manual definitions below)
 FLAGS="SPA_EXT SPA_STAN SURF_EXT SURF_STAN RD_EXT RD_STAN RD_TRICKY"
 # second - independent flags and internal variables
-EXTRAS="$FLAGS FFTCOMP GUIDIFF REFPATH ADDASEQ ADDAMPI ADDAOCL ADDASPASEQ ADDASPAMPI ADDASPAOCL OLDIGNORE"
+EXTRAS="$FLAGS FFTCOMP GUIDIFF REFPATH ADDASEQ ADDAMPI ADDAOCL ADDACUDA ADDASPASEQ ADDASPAMPI ADDASPAOCL OLDIGNORE"
 
 # ----- exclusive flags START -----
 # In the following the exclusive flags are described. You can uncomment them or define from the command line (see 
@@ -92,6 +92,7 @@ ADDAMPI="./../../src/mpi/adda_mpi"
 ADDASPAMPI="./../../src/mpi/adda_spa_mpi"
 ADDAOCL="./../../src/ocl/adda_ocl"
 ADDASPAOCL="./../../src/ocl/adda_spa_ocl" # this combination is not yet supported
+ADDACUDA="./../../src/cuda/adda_cuda"
 # Following two variable determine what is ignored when comparing against older executables. CMDIGNORE skipps the whole
 # runs (matches command line), OLDIGNORE - specifies lines in output files to be skipped
 # Currently formulated to compare 1.5* with 1.4.0 (more specific exceptions are added in parsing of command lines)
@@ -150,15 +151,18 @@ if [[ -n "$SPA_EXT" || -n "$SPA_STAN" ]]; then
     SEQREF="$ADDASEQ"
     MPIREF="$ADDAMPI"
     OCLREF="$ADDAOCL"
+    CUDAREF="$ADDACUDA"
   fi
 else
   DEFSUITE=suite
   SEQTEST="$ADDASEQ"
   MPITEST="$ADDAMPI"
   OCLTEST="$ADDAOCL"
+  CUDATEST="$ADDACUDA"
   SEQREF="$REFPATH/adda" # !!! This may be adjusted
   MPIREF="$REFPATH/adda_mpi" # !!! This may be adjusted
   OCLREF="$REFPATH/adda_ocl" # !!! This may be adjusted
+  CUDAREF="$REFPATH/adda_cuda" # !!! This may be adjusted
 fi
 # Other flags modify suffixes
 if [ -n "$SURF_EXT" ]; then
@@ -245,6 +249,15 @@ elif [ $MODE == "ocl_seq" ]; then
   OLDUSED=""
   EXECREF="$EXECREF $SUFREF"
   EXECTEST="$OCLTEST $GPU $SUFTEST"
+elif [ $MODE == "cuda" ]; then
+  assign_test EXECREF "$REF_EQ_TEST" "$CUDATEST" "$CUDAREF"
+  EXECREF="$EXECREF $GPU $SUFREF"
+  EXECTEST="$CUDATEST $GPU $SUFTEST"
+elif [ $MODE == "cuda_seq" ]; then
+  assign_test EXECREF "$SPA_STAN" "$SEQREF" "$SEQTEST"
+  OLDUSED=""
+  EXECREF="$EXECREF $SUFREF"
+  EXECTEST="$CUDATEST $GPU $SUFTEST"
 else
   echo -e "\nERROR: unkwnown mode '$MODE'" >&2
   exit 1
@@ -365,11 +378,11 @@ function mycmp {
     if [[ -n "$RD_STAN" || -n "$RD_TRICKY" ]]; then
       append IGNORE "^Dipole size:|^lambda:|^CoupleConstant:"
       if [ -n "$RD_TRICKY" ]; then
-        append IGNORE "^box dimensions:|^Total number of occupied dipoles:|^(M|Total m|OpenCL m|Maximum m)emory usage"
-      fi      
+        append IGNORE "^box dimensions:|^Total number of occupied dipoles:|^(M|Total m|OpenCL m|CUDA m|Maximum m)emory usage"
+      fi
     fi
     if [ -n "$FFTCOMP" ]; then
-      append IGNORE "^(M|Total m|OpenCL m|Maximum m)emory usage|^Initializing (clFFT|FFTW3)"
+      append IGNORE "^(M|Total m|OpenCL m|CUDA m|Maximum m)emory usage|^Initializing (clFFT|cuFFT|FFTW3)"
     fi
     if [ $MODE == "mpi_seq" ]; then
       append IGNORE "^(M|Total m|Maximum m|Additional m)emory usage"
@@ -377,16 +390,19 @@ function mycmp {
       # double definition to wrap line
       append IGNORE "^Using OpenCL device|^Device memory|^Searching for OpenCL devices|^Initializing (clFFT|FFTW3)"
       append IGNORE "^(M|Total m|OpenCL m)emory usage"
+    elif [ $MODE == "cuda_seq" ]; then
+      append IGNORE "^Using CUDA device|^Device memory|^Searching for CUDA devices|^Initializing (cuFFT|FFTW3)"
+      append IGNORE "^(M|Total m|CUDA m)emory usage"
     fi
     if [ -n "$FFTCOMP" ]; then
-      append IGNORE "^(M|Total m|OpenCL m|Maximum m)emory usage|^Initializing (clFFT|FFTW3)"
+      append IGNORE "^(M|Total m|OpenCL m|CUDA m|Maximum m)emory usage|^Initializing (clFFT|cuFFT|FFTW3)"
     fi
     if [ -n "$SPA_STAN" ]; then
       append IGNORE "^Calculating( reflected|) Green's function|^Fourier transform of"
     fi
     if [ -n "$SURF_STAN" ]; then
       append IGNORE "^Calculating (table|reflected)|^Fourier transform of Rmatrix"
-      append IGNORE "^Surface|^(M|Total m|OpenCL m|Maximum m)emory usage"
+      append IGNORE "^Surface|^(M|Total m|OpenCL m|CUDA m|Maximum m)emory usage"
     fi
     CUT=""
     if [[ -n "$RD_TRICKY" || -z "$cmdline" ]] ; then
@@ -412,20 +428,22 @@ function mycmp {
       append IGNORE "^Dipole size:|^Dipoles/lambda:|^CoupleConstant:"
       if [ -n "$RD_TRICKY" ]; then
         append IGNORE "^box dimensions:|^Total number of occupied dipoles:"
-        append IGNORE "^The FFT grid is:|^(M|Total m|OpenCL m|Maximum m)emory usage"
-      fi      
+        append IGNORE "^The FFT grid is:|^(M|Total m|OpenCL m|CUDA m|Maximum m)emory usage"
+      fi
     fi
     if [ $MODE == "mpi_seq" ]; then
       append IGNORE "^The program was run on:|^(M|Total m|Maximum m|Additional m)emory usage|^The FFT grid is:"
     elif [ $MODE == "ocl_seq" ]; then
       append IGNORE "^Using OpenCL device|^Device memory|^OpenCL FFT algorithm:|^(M|Total m|OpenCL m)emory usage"
+    elif [ $MODE == "cuda_seq" ]; then
+      append IGNORE "^Using CUDA device|^Device memory|^CUDA FFT algorithm:|^(M|Total m|CUDA m)emory usage"
     fi
     if [ -n "$FFTCOMP" ]; then
-      append IGNORE "^(|OpenCL )FFT algorithm:|^The FFT grid is:|^(M|Total m|OpenCL m|Maximum m)emory usage"
+      append IGNORE "^(|OpenCL |CUDA )FFT algorithm:|^The FFT grid is:|^(M|Total m|OpenCL m|CUDA m|Maximum m)emory usage"
     fi
     if [ -n "$SURF_STAN" ]; then
       append IGNORE "^Particle is placed|^  height of the|^Reflected|^Transmitted|^Total planes of E"
-      append IGNORE "^(M|Total m|OpenCL m|Maximum m)emory usage|^Symmetries: "
+      append IGNORE "^(M|Total m|OpenCL m|CUDA m|Maximum m)emory usage|^Symmetries: "
     fi
     if [ -n "$RD_TRICKY" ]; then
       CUT="^here we go|^Total number of single particle|^Total wall time:"

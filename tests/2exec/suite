@@ -126,7 +126,7 @@ all -h grid
 all -grid 4 6 8 ;m; ;n;
 all -grid 10 10 10 -shape read sphere.geom -sym enf ;m; ;n;
 
-!ocl_seq -h
+!ocl_seq!cuda_seq -h
 all -h h
 
 all -h init_field
@@ -220,6 +220,8 @@ all -prop 5 1 3 ;se; ;mgn;
 all -prop 0 0 -1 ;mgn;
 all -prop 1 0 0 ;mgn;
 all -prop 0 1 0 ;mgn;
+all -prop 1e-7 0 1 ;se; ;mgn;
+all -prop 0 1e-9 -1 ;se; ;mgn;
 
 all -h recalc_resid
 all -recalc_resid ;mgn;
@@ -404,7 +406,7 @@ all -h test
 all -test ;mgn;
 
 all -h V
-!mpi_seq!ocl_seq!SPA_STAN -V
+!mpi_seq!ocl_seq!cuda_seq!SPA_STAN -V
 
 all -h vec
 all -vec ;sep; ;mgn;

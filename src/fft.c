@@ -26,6 +26,7 @@
 // project headers
 #include "cmplx.h"
 #include "comm.h"
+#include "cudacore.h"
 #include "debug.h"
 #include "function.h"
 #include "io.h"
@@ -85,7 +86,7 @@ double * restrict BT_buffer, * restrict BT_rbuffer; // buffers for BlockTranspos
 // used in matvec.c; in OpenCL mode some of those are not used at all, others - only locally
 doublecomplex * restrict Dmatrix; // holds FFT of the interaction matrix
 doublecomplex * restrict Rmatrix; // holds FFT of the reflection matrix
-#ifndef OPENCL
+#if !defined(OPENCL) && !defined(ADDA_CUDA)
 	// holds input vector (on expanded grid) to matvec, also used as storage space in iterative.c
 doublecomplex * restrict Xmatrix;
 doublecomplex * restrict slices; // used in inner cycle of matvec - holds 3 components (for fixed x)
@@ -129,7 +130,7 @@ static clFFT_Plan clplanX,clplanY,clplanZ;
 #ifdef FFTW3
 // FFTW3 plans: f - FFT_FORWARD; b - FFT_BACKWARD
 static fftw_plan planXf_Dm,planYf_slice,planZf_slice,planXf_Rm;
-#	ifndef OPENCL // these plans are used only if OpenCL is not used
+#	if !defined(OPENCL) && !defined(ADDA_CUDA) // these plans are used only if OpenCL/CUDA is not used
 static fftw_plan planXf,planXb,planYf,planYb,planZf,planZb,planYRf,planZRf; // last two for reflected interaction
 #	endif
 #elif defined(FFT_TEMPERTON)
@@ -328,7 +329,9 @@ void TransposeYZ(const int direction)
  * determined by FFT routines invocation format
  */
 {
-#ifdef OPENCL
+#ifdef ADDA_CUDA
+	(void)direction;
+#elif defined(OPENCL)
 	const size_t blocksize=16; //this corresponds to BLOCK_DIM in oclkernels.cl
 	const size_t tblock[3]={blocksize,blocksize,1}; 
 	size_t enqtglobalzy[3]={gridZ,gridY,3*local_gridX};
@@ -368,7 +371,9 @@ void TransposeYZ(const int direction)
 void fftX(const int isign)
 // FFT three components of (buf)Xmatrix(x) for all y,z; called from matvec
 {
-#ifdef OPENCL
+#ifdef ADDA_CUDA
+	(void)isign;
+#elif defined(OPENCL)
 #	ifdef CLFFT
 	CLFFT_CH_ERR(clfftEnqueueTransform(clplanX,(clfftDirection)isign,1,&command_queue,0,NULL,NULL,&bufXmatrix,NULL,
 		NULL));
@@ -399,7 +404,9 @@ void fftX(const int isign)
 void fftY(const int isign)
 // FFT three components of slices_tr(y) for all z; called from matvec
 {
-#ifdef OPENCL
+#ifdef ADDA_CUDA
+	(void)isign;
+#elif defined(OPENCL)
 #	ifdef CLFFT
 	CLFFT_CH_ERR(clfftEnqueueTransform(clplanY,(clfftDirection)isign,1,&command_queue,0,NULL,NULL,&bufslices_tr,NULL,
 		NULL));
@@ -435,7 +442,9 @@ void fftY(const int isign)
 void fftZ(const int isign)
 // FFT three components of slices(z) for all y; called from matvec
 {
-#ifdef OPENCL
+#ifdef ADDA_CUDA
+	(void)isign;
+#elif defined(OPENCL)
 #	ifdef CLFFT
 	CLFFT_CH_ERR(clfftEnqueueTransform(clplanZ,(clfftDirection)isign,1,&command_queue,0,NULL,NULL,&bufslices,NULL,
 		NULL));
@@ -825,7 +834,9 @@ static void fftInitAfterD(void)
 		"Z = "FFORMPT"\n\n",
 		DiffSystemTime(tvp,tvp+1),DiffSystemTime(tvp,tvp+3),DiffSystemTime(tvp+1,tvp+2),DiffSystemTime(tvp+2,tvp+3));
 #	endif
-#elif defined(FFTW3) // this is not needed when OpenCL is used
+#elif defined(ADDA_CUDA)
+	CudaInitFFT();
+#elif defined(FFTW3) // this is not needed when OpenCL/CUDA is used
 	int lot;
 	fftw_iodim dims,howmany_dims[2];
 	int grYint=gridY; // this is needed to provide 'int *' to gridY
@@ -908,7 +919,7 @@ static void fftInitAfterD(void)
 	fftw_destroy_plan(planYf_slice);
 	fftw_destroy_plan(planZf_slice);
 	if (surface) fftw_destroy_plan(planXf_Rm);
-#	ifdef OPENCL // in this case, FFTW ends here
+#	if defined(OPENCL) || defined(ADDA_CUDA) // in this case, FFTW ends here
 	fftw_cleanup();
 #	endif
 #endif
@@ -1006,6 +1017,9 @@ static void InitRmatrix(const double invNgrid)
 	CL_CH_ERR(clSetKernelArg(cltransposeofR,4,17*16*sizeof(doublecomplex),NULL));
 	// copy Rmatrix to OpenCL buffer, blocking to ensure completion before function end
 	CL_CH_ERR(clEnqueueWriteBuffer(command_queue,bufRmatrix,CL_TRUE,0,Rsize*sizeof(*Rmatrix),Rmatrix,0,NULL,NULL));
+	Free_cVector(Rmatrix);
+#elif defined(ADDA_CUDA)
+	CudaUploadRmatrix(Rmatrix,Rsize);
 	Free_cVector(Rmatrix);
 #endif
 }
@@ -1264,6 +1278,8 @@ void InitDmatrix(void)
 		CL_CH_ERR(clSetKernelArg(cltransposeob,3,sizeof(size_t),&gridZ));
 		CL_CH_ERR(clSetKernelArg(cltransposeob,4,17*16*sizeof(doublecomplex),NULL));
 	}
+#elif defined(ADDA_CUDA)
+	CudaInitBuffers(Dsize,surface ? Rsize : 0);
 #endif
 	// memory estimation and exit for prognosis
 	MAXIMIZE(memPeak,memory);
@@ -1271,7 +1287,7 @@ void InitDmatrix(void)
 	 * for surface, the peak is either by D2matrix & R2matrix, or by R2matrix & Rmatrix (the latter is mostly probable)
 	 */
 	memPeak+=sizeof(doublecomplex)*((double)Dsize+2*gridYZ+(surface ? (MAX(Rsize,D2sizeTot)+R2sizeTot) : D2sizeTot));
-#ifndef OPENCL
+#if !defined(OPENCL) && !defined(ADDA_CUDA)
 	/* allocated memory that is used further on (Dmatrix,Xmatrix,slices,slices_tr), not relevant for OpenCL version;
 	 * we assume that it is always larger than memPeak above (so memPeak doesn't have to be adjusted). In particular,
 	 * we ignore the memory, which is temporarily allocated for BlockTranspose buffers of Dm and Rm.
@@ -1433,6 +1449,9 @@ void InitDmatrix(void)
 	// copy Dmatrix to OpenCL buffer, blocking to ensure completion before function end
 	CL_CH_ERR(clEnqueueWriteBuffer(command_queue,bufDmatrix,CL_TRUE,0,Dsize*sizeof(*Dmatrix),Dmatrix,0,NULL,NULL));
 	Free_cVector(Dmatrix);
+#elif defined(ADDA_CUDA)
+	CudaUploadDmatrix(Dmatrix,Dsize);
+	Free_cVector(Dmatrix);
 #endif
 	if (surface) { // only the total execution time of InitRmatrix is timed
 #ifdef PRECISE_TIMING
@@ -1452,7 +1471,7 @@ void InitDmatrix(void)
 	MALLOC_VECTOR(BT_buffer,double,BTsize,ALL);
 	MALLOC_VECTOR(BT_rbuffer,double,BTsize,ALL);
 #endif
-#ifndef OPENCL
+#if !defined(OPENCL) && !defined(ADDA_CUDA)
 	// allocate memory for Xmatrix, slices and slices_tr - used in matvec
 	MALLOC_VECTOR(Xmatrix,complex,3*local_Nsmall,ALL);
 	MALLOC_VECTOR(slices,complex,3*gridYZ,ALL);
@@ -1559,6 +1578,8 @@ void Free_FFT_Dmat(void)
 	clFFT_DestroyPlan(clplanZ);
 #	endif
 	if (oclMem>0) LogWarning(EC_WARN,ALL_POS,"Possible leak of OpenCL memory (size %zu bytes) detected",oclMem);
+#elif defined(ADDA_CUDA)
+	CudaFreeFFT();
 #else
 	Free_cVector(Dmatrix);
 	Free_cVector(Xmatrix);

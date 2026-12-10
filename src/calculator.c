@@ -23,6 +23,7 @@
 #include "interaction.h"
 #include "io.h"
 #include "memory.h"
+#include "cudacore.h"
 #include "oclcore.h"
 #include "Romberg.h"
 #include "timing.h"
@@ -45,6 +46,8 @@ extern const char *alldir_parms,*scat_grid_parms;
 extern TIME_TYPE Timing_Init,Timing_Init_Int;
 #ifdef OPENCL
 extern TIME_TYPE Timing_OCL_Init;
+#elif defined(ADDA_CUDA)
+extern TIME_TYPE Timing_CUDA_Init;
 #endif
 extern size_t TotalEval;
 
@@ -604,6 +607,8 @@ static void InitCC(const enum incpol which)
 	 * ensure completion before function end
 	 */
 	CL_CH_ERR(clEnqueueWriteBuffer(command_queue,bufcc_sqrt,CL_TRUE,0,sizeof(cc_sqrt),cc_sqrt,0,NULL,NULL));
+#elif defined(ADDA_CUDA)
+	CudaUpdateCC();
 #endif
 }
 
@@ -744,6 +749,9 @@ static void AllocateEverything(void)
 			memory+=2*tmp;
 			break;
 	}
+#ifdef ADDA_CUDA
+	CudaAllocSolverVecs();
+#endif
 	/* TO ADD NEW ITERATIVE SOLVER
 	 * Add here a case corresponding to the new iterative solver. If the new iterative solver requires any extra vectors
 	 * (additionally to the default ones), i.e. number vec_N in corresponding element of structure array params in
@@ -862,6 +870,9 @@ static void AllocateEverything(void)
 #ifdef OPENCL
 		PrintBoth(logfile,"OpenCL memory usage: peak total - "FFORMM" MB, maximum object - "FFORMM" MB\n",
 			oclMemPeak/MBYTE,oclMemMaxObj/MBYTE);
+#elif defined(ADDA_CUDA)
+		PrintBoth(logfile,"CUDA memory usage: peak total - "FFORMM" MB, maximum object - "FFORMM" MB\n",
+			cudaMemPeak/MBYTE,cudaMemMaxObj/MBYTE);
 #endif
 	}
 }
@@ -963,6 +974,9 @@ void FreeEverything(void)
 	}
 #ifdef OPENCL
 	oclunload();
+#elif defined(ADDA_CUDA)
+	CudaFreeSolverVecs();
+	cudaunload();
 #endif
 }
 
@@ -977,6 +991,10 @@ void Calculator (void)
 	TIME_TYPE start_ocl_init=GET_TIME();
 	oclinit();
 	Timing_OCL_Init=GET_TIME()-start_ocl_init;
+#elif defined(ADDA_CUDA)
+	TIME_TYPE start_cuda_init=GET_TIME();
+	cudainit();
+	Timing_CUDA_Init=GET_TIME()-start_cuda_init;
 #endif
 
 	if (nTheta!=0) {

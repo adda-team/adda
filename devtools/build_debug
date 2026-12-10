@@ -35,5 +35,13 @@ compile_debug ocl "OCL_READ_SOURCE_RUNTIME"
 compile_debug ocl "OCL_BLAS"
 compile_debug ocl "CLFFT_APPLE"
 
+if command -v nvcc >/dev/null 2>&1 || [ -x /usr/local/cuda/bin/nvcc ]; then
+  compile_debug cuda ""
+  compile_debug cuda "DEBUGFULL"
+  compile_debug cuda "FFT_TEMPERTON"
+  compile_debug cuda "NO_FORTRAN"
+  compile_debug cuda "PRECISE_TIMING"
+fi
+
 compile_debug "seq mpi" "SPARSE"
 compile_debug "seq mpi" "SPARSE USE_SSE3"

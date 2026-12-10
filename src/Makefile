@@ -47,23 +47,26 @@ endif
 #=======================================================================================================================
 
 SHELL      := /bin/sh
-# Separate directories to store Makefiles and .o and .d files for sequential and MPI executables
+# Separate directories to store Makefiles and .o and .d files for sequential, MPI, OpenCL, and CUDA executables
 SEQ        := seq
 MPI        := mpi
 OCL        := ocl
+CUDA       := cuda
 # Names of executables
 PROGSEQ    := adda
 PROGMPI    := adda_mpi
 PROGOCL    := adda_ocl
+PROGCUDA   := adda_cuda
 # Targets implying compilation (empty one is always included)
-NONTRIVIAL := all seq mpi ocl
-# Files to store last-used command lines for linker, C and Fortran compilers
+NONTRIVIAL := all seq mpi ocl cuda
+# Files to store last-used command lines for linker, C, Fortran, C++, and CUDA compilers
 LDOPTSFILE  := .ldopts
 COPTSFILE   := .copts
 CPPOPTSFILE := .cppopts
 FOPTSFILE   := .fopts
+CUOPTSFILE  := .cuopts
 # this is to simplify cleaning commands
-OPTSFILES   := $(LDOPTSFILE) $(COPTSFILE) $(FOPTSFILE) $(CPPOPTSFILE)
+OPTSFILES   := $(LDOPTSFILE) $(COPTSFILE) $(FOPTSFILE) $(CPPOPTSFILE) $(CUOPTSFILE)
 # Common makefile to be included from the specific makefiles for seq and mpi version
 COMMONMK    := ../common.mk
 
@@ -509,7 +512,8 @@ endif
 #=======================================================================================================================
 
 .EXPORT_ALL_VARIABLES:
-.PHONY: seq mpi ocl all cleanfull clean cleanruns cleanseq cleanmpi cleanocl cleanrunsseq cleanrunsmpi cleanrunsocl
+.PHONY: seq mpi ocl cuda all cleanfull clean cleanruns cleanseq cleanmpi cleanocl cleancuda \
+        cleanrunsseq cleanrunsmpi cleanrunsocl cleanrunscuda
 
 all: seq mpi ocl
 
@@ -525,11 +529,15 @@ ocl:
 	@echo "Compiling OpenCL version of ADDA"
 	$(MAKE) -C $(OCL)
 
+cuda:
+	@echo "Compiling CUDA version of ADDA"
+	$(MAKE) -C $(CUDA)
+
 cleanfull: clean cleanruns
 
-clean: cleanseq cleanmpi cleanocl
+clean: cleanseq cleanmpi cleanocl cleancuda
 
-cleanruns: cleanrunsseq cleanrunsmpi cleanrunsocl
+cleanruns: cleanrunsseq cleanrunsmpi cleanrunsocl cleanrunscuda
 
 # 'clean' commands are executed here to keep them simple. Child makefiles are used only for compilation and thus contain
 # quite heavy processing.
@@ -544,15 +552,23 @@ cleanmpi:
 cleanocl:
 	@echo "Removing OpenCL compiled files"
 	cd $(OCL) && rm -f *.o *.d $(OPTSFILES) $(PROGOCL) $(PROGOCL).exe *.clstr
-	
-cleanrunsseq: 
+
+cleancuda:
+	@echo "Removing CUDA compiled files"
+	cd $(CUDA) && rm -f *.o *.d $(OPTSFILES) $(PROGCUDA) $(PROGCUDA).exe
+
+cleanrunsseq:
 	@echo "Removing output of sequential version of ADDA"
 	cd $(SEQ) && rm -f -r ExpCount run???_* test???_*
 
-cleanrunsmpi: 
+cleanrunsmpi:
 	@echo "Removing output of MPI version of ADDA"
 	cd $(MPI) && rm -f -r ExpCount run???_* test???_*
-	
-cleanrunsocl: 
+
+cleanrunsocl:
 	@echo "Removing output of OpenCL version of ADDA"
 	cd $(OCL) && rm -f -r ExpCount run???_* test???_*
+
+cleanrunscuda:
+	@echo "Removing output of CUDA version of ADDA"
+	cd $(CUDA) && rm -f -r ExpCount run???_* test???_*

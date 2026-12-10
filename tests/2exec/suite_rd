@@ -132,7 +132,7 @@ all -h grid
 !RD_TRICKY -grid 4 6 8 ;m; ;n;
 !RD_TRICKY -grid 10 10 10 -shape read sphere.geom -sym enf ;m; ;n;
 
-!ocl_seq -h
+!ocl_seq!cuda_seq -h
 all -h h
 
 all -h init_field
@@ -370,7 +370,7 @@ all -h test
 all -test ;mgn;
 
 all -h V
-!mpi_seq!ocl_seq!SPA_STAN -V
+!mpi_seq!ocl_seq!cuda_seq!SPA_STAN -V
 
 all -h vec
 !RD_TRICKY -vec ;sep; ;mgn;

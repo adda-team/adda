@@ -18,10 +18,11 @@
 
 # define objects and dependencies
 COBJECTS   := $(CSOURCE:.c=.o)
-CDEPEND    := $(CSOURCE:.c=.d)
+CDEPEND    := $(CSOURCE:.c=.d) $(CUSOURCE:.cu=.d)
 FOBJECTS   := $(FSOURCE:.f=.o)
 F90OBJECTS := $(F90SOURCE:.f90=.o)
 CPPOBJECTS := $(CPPSOURCE:.cpp=.o)
+CUOBJECTS  := $(CUSOURCE:.cu=.o)
 
 # if Fortran sources are used, Fortran libraries are added
 ifneq ($(strip $(FSOURCE)),)
@@ -39,6 +40,7 @@ LDCMD  := $(MYCC) $(LDFLAGS)
 CCMD   := $(MYCC) $(CFLAGS)
 FCMD   := $(MYCF) $(FFLAGS)
 CPPCMD := $(MYCCPP) $(CPPFLAGS)
+CUCMD  := $(MYNVCC) $(CUFLAGS)
 
 READ_FILE = $(shell if [ -f $(1) ]; then cat $(1); fi)
 
@@ -54,8 +56,14 @@ endif
 ifneq ($(call READ_FILE,$(CPPOPTSFILE)),$(CPPCMD))
   $(shell rm -f $(CPPOPTSFILE))
 endif
+ifneq ($(strip $(CUSOURCE)),)
+  ifneq ($(call READ_FILE,$(CUOPTSFILE)),$(CUCMD))
+    $(shell rm -f $(CUOPTSFILE))
+  endif
+endif
 
 vpath %.c $(PARENT)
+vpath %.cu $(PARENT)
 vpath %.cpp $(PARENT)/$(CPPFOLDER)
 vpath %.h $(PARENT)
 vpath %.f $(PARENT)/$(FFOLDER)
@@ -66,24 +74,27 @@ vpath %.f90 $(PARENT)/$(FFOLDER)
 
 .DELETE_ON_ERROR:
 
-# C linker is used, while Fortran and C++ is handled by addition of libraries for linking
-$(PROG): $(COBJECTS) $(FOBJECTS) $(F90OBJECTS) $(CPPOBJECTS) $(LDOPTSFILE)
+# C linker is used, while Fortran, C++, and CUDA are handled by addition of libraries for linking
+$(PROG): $(COBJECTS) $(FOBJECTS) $(F90OBJECTS) $(CPPOBJECTS) $(CUOBJECTS) $(LDOPTSFILE)
 	@echo "Building $@"
-	$(MYCC) -o $@ $(COBJECTS) $(FOBJECTS) $(F90OBJECTS) $(CPPOBJECTS) $(LDFLAGS)
+	$(MYCC) -o $@ $(COBJECTS) $(FOBJECTS) $(F90OBJECTS) $(CPPOBJECTS) $(CUOBJECTS) $(LDFLAGS)
 
 $(COBJECTS): %.o: %.c $(COPTSFILE)
 	$(MYCC) -c $(CFLAGS) $(DEPFLAG) $<
 
-# Dependencies are only generated for C and C++ sources; we assume that each Fortran file is completely independent or
-# all of the files from dependent set are compiled at once.
+# Dependencies are only generated for C, C++, and CUDA sources; we assume that each Fortran file is completely
+# independent or all of the files from dependent set are compiled at once.
 $(FOBJECTS): %.o: %.f $(FOPTSFILE)
 	$(MYCF) -c $(FFLAGS) $<
-	
+
 $(F90OBJECTS): %.o: %.f90 $(FOPTSFILE)
 	$(MYCF) -c $(FFLAGS) $<
 
 $(CPPOBJECTS): %.o: %.cpp $(CPPOPTSFILE)
 	$(MYCCPP) -c $(CPPFLAGS) $(DEPFLAG) $<
+
+$(CUOBJECTS): %.o: %.cu $(CUOPTSFILE)
+	$(MYNVCC) -c $(CUFLAGS) $(DEPFLAG) $< -o $@
 
 # Special rule for generation of stringified CL source. Used only for ocl. All relevant variables are defined in
 # ocl/Makefile
@@ -105,5 +116,9 @@ $(FOPTSFILE):
 $(CPPOPTSFILE):
 	@echo C++ sources need to be recompiled
 	echo -n "$(subst ",\",$(CPPCMD))" > $@
+
+$(CUOPTSFILE):
+	@echo CUDA sources need to be recompiled
+	echo -n "$(subst ",\",$(CUCMD))" > $@
 
 -include $(CDEPEND)

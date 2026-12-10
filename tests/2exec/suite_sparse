@@ -385,7 +385,7 @@ all -h test
 all -test ;mgn;
 
 all -h V
-!mpi_seq!ocl_seq!SPA_STAN -V
+!mpi_seq!ocl_seq!cuda_seq!SPA_STAN -V
 
 all -h vec
 all -vec ;sep; ;mn;
