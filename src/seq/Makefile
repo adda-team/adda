@@ -1,5 +1,5 @@
 # Makefile for sequential version of ADDA
-# All options are defined in Makefile
+# All options are defined in the main Makefile
 #
 # Copyright (C) ADDA contributors
 # This file is part of ADDA.
@@ -19,7 +19,7 @@ CSOURCE += matvec.c
 
 PROG   := $(PROGSEQ)
 MYCC   := $(CC)
-MYCF   := $(CF)
-MYCCPP := $(CCPP)
+MYFC   := $(FC)
+MYCXX  := $(CXX)
 
 include $(COMMONMK)
