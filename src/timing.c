@@ -43,6 +43,8 @@ TIME_TYPE Timing_Init, // for total initialization of the program (before Calcul
 size_t TotalEval;      // total number of orientation evaluations
 #ifdef OPENCL
 TIME_TYPE Timing_OCL_Init; // for initialization of OpenCL (including building program)
+#elif defined(ADDA_CUDA)
+TIME_TYPE Timing_CUDA_Init; // for initialization of CUDA
 #endif
 // used in comm.c
 TIME_TYPE Timing_InitDmComm; // communication time for initialization of D-matrix
@@ -169,6 +171,9 @@ void FinalStatistics(void)
 			fprintf(logfile,
 				"    init OpenCL:         "FFORMT"\n",TO_SEC(Timing_OCL_Init));
 
+#elif defined(ADDA_CUDA)
+			fprintf(logfile,
+				"    init CUDA:           "FFORMT"\n",TO_SEC(Timing_CUDA_Init));
 #endif
 			fprintf(logfile,
 				"    init interaction:    "FFORMT"\n",TO_SEC(Timing_Init_Int));

@@ -22,6 +22,7 @@
 // project headers
 #include "cmplx.h"
 #include "comm.h"
+#include "cudacore.h"
 #include "debug.h"
 #include "io.h"
 #include "linalg.h"
@@ -46,7 +47,7 @@
 extern doublecomplex *rvec; // can't be declared restrict due to SwapPointers
 extern doublecomplex * restrict vec1,* restrict vec2,* restrict vec3,* restrict vec4,* restrict Avecbuffer;
 // defined and initialized in fft.c
-#if !defined(OPENCL) && !defined(SPARSE)
+#if !defined(OPENCL) && !defined(ADDA_CUDA) && !defined(SPARSE)
 extern doublecomplex * restrict Xmatrix; // used as storage for arrays in WKB init field
 #endif
 // defined and initialized in param.c
@@ -274,6 +275,9 @@ static void SaveIterChpoint(void)
 	fwrite(&resid_scale,sizeof(double),1,chp_file);
 	// write specific scalars
 	for (i=0;i<params[ind_m].sc_N;i++) fwrite(scalars[i].ptr,scalars[i].size,1,chp_file);
+#ifdef ADDA_CUDA
+	CudaDownloadCheckpointVecs(params[ind_m].vec_N);
+#endif
 	// write common vectors
 	if (fwrite(xvec,sizeof(doublecomplex),local_nRows,chp_file)!=local_nRows)
 		LogError(ALL_POS,"Failed writing to file '%s'",fname);
@@ -344,6 +348,9 @@ static void LoadIterChpoint(void)
 	// check if EOF reached and close file
 	if (fread(&ch,1,1,chp_file)!=0) LogError(ALL_POS,"File '%s' is too long",fname);
 	FCloseErr(chp_file,fname,ALL_POS);
+#ifdef ADDA_CUDA
+	CudaUploadCheckpointVecs(params[ind_m].vec_N);
+#endif
 	// initialize auxiliary variables
 	epsB=iter_eps*iter_eps/resid_scale;
 	// print info
@@ -1363,7 +1370,7 @@ static void CalcFieldWKB(doublecomplex * restrict Efield)
 #endif
 	doublecomplex *top; // propagating value of arg at planes between the voxels
 
-#ifdef OPENCL // Xmatrix is not used in OpenCL, hence a complicated logic to save memory if possible
+#if defined(OPENCL) || defined(ADDA_CUDA) // Xmatrix is not used in OpenCL/CUDA, hence save memory if possible
 	bool a_arg=false;
 	bool a_mat=false;
 	bool a_top=false;
@@ -1424,7 +1431,7 @@ static void CalcFieldWKB(doublecomplex * restrict Efield)
 		tmpc=cexp(arg[INDEX_GRID(ind)]);
 		cvMultScal_cmplx(tmpc,Einc+ind,Efield+ind);
 	}
-#ifdef OPENCL // free those buffers that were allocated
+#if defined(OPENCL) || defined(ADDA_CUDA) // free those buffers that were allocated
 	if (a_arg) Free_cVector(arg);
 	if (a_mat) Free_general(mat);
 	if (a_top) Free_cVector(top);
@@ -1496,6 +1503,9 @@ static const char *CalcInitField(double zero_resid,const enum incpol which)
 			return "x_0 = E_inc";
 		case IF_WKB:
 			CalcFieldWKB(xvec); // calculate WKB electric field
+#ifdef ADDA_CUDA
+			CudaUploadVec(xvec);
+#endif
 			InitFieldfromE(); // transform it into starting vector
 			return "x_0 = result of WKB";
 		case IF_READ: {
@@ -1503,6 +1513,9 @@ static const char *CalcInitField(double zero_resid,const enum incpol which)
 			if (which==INCPOL_Y) fname=infi_fnameY;
 			else fname=infi_fnameX; // which==INCPOL_X
 			ReadField(fname,xvec); // read electric field
+#ifdef ADDA_CUDA
+			CudaUploadVec(xvec);
+#endif
 			InitFieldfromE(); // transform it into starting vector
 			return dyn_sprintf("x_0 = from file %s",fname);
 		}
@@ -1538,6 +1551,9 @@ int IterativeSolver(const enum iter method_in,const enum incpol which)
 	Timing_InitIterComm=Timing_MVP=Timing_MVPComm=0;
 	tstart=GET_TIME();
 	matvec_ready=false; // can be set to true only in CalcInitField (if !load_chpoint)
+#ifdef ADDA_CUDA
+	CudaSolverBegin();
+#endif
 	if (!load_chpoint) {
 		nMult_mat(pvec,Einc,cc_sqrt);
 		temp=nNorm2(pvec,&Timing_InitIterComm); // |S.Einc|^2, but also equal to |r_0|^2 when x_0=0
@@ -1648,6 +1664,9 @@ int IterativeSolver(const enum iter method_in,const enum incpol which)
 	 * technique (as starting vector for next system)
 	 */
 	nMult_mat(pvec,xvec,cc_sqrt); // p now contains polarizations. Can be used to calculate e.g. scattered field faster.
+#ifdef ADDA_CUDA
+	CudaSolverEnd();
+#endif
 	if (chp_exit) return CHP_EXIT; // check if exiting after checkpoint
 	return (niter-1); // the number of iterations elapsed
 }

@@ -1,7 +1,7 @@
 #!/bin/bash
 # A simple wrapper to build and test. The only optional argument is compilation modes (same as in the called scripts):
-# seq, mpi, ocl, spa, any combination of them (separated by space in quotes, implies cross modes), or all (default).
-# 'spa' is sparse and requires combination with something.
+# seq, mpi, ocl, cuda, spa, any combination of them (separated by space in quotes, implies cross modes), or all
+# (default). 'spa' is sparse and requires combination with something.
 #
 # All significant differences obtained during tests go to stderr, so one may look mostly at this stream to catch
 # failures (redirect it to file or to colorize it in the terminal)

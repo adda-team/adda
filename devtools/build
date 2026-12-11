@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds several versions of ADDA and optionally copies (installs) the obtained executables
-# First optional parameter is compilation modes: seq, mpi, ocl, spa, any combination of them (separated by space in
-# quotes, implies cross modes), or all (default). 'spa' is sparse and requires combination with something.
+# First optional parameter is compilation modes: seq, mpi, ocl, cuda, spa, any combination of them (separated by space
+# in quotes, implies cross modes), or all (default). 'spa' is sparse and requires combination with something.
 # Second optional parameter is destination path to copy executables (otherwise, they are left in compilation folders)
 # Compilation is performed silently with (-s flag)
 #
@@ -84,4 +84,7 @@ if check_mode ocl; then
   compile_copy ocl adda_ocl
   # the following combination is not yet supported
   # with_sparse ocl adda_ocl adda_spa_ocl
+fi
+if [ "$MODES" != "all" ] && check_mode cuda; then
+  compile_copy cuda adda_cuda
 fi

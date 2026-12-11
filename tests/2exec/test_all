@@ -21,13 +21,15 @@
 # All significant differences obtained during tests go to stderr, so one may look mostly at this stream to catch
 # failures (redirect it to file or to colorize it in the terminal)
 
-PREV_TESTS=(seq mpi ocl "seq SPA_EXT" "mpi SPA_EXT" "seq SURF_EXT" "mpi SURF_EXT" "ocl SURF_EXT"\ 
-            "seq RD_EXT" "mpi RD_EXT" "ocl RD_EXT") # "ocl SPA_EXT" is not yet supported
-CROSS_TESTS=(mpi_seq ocl_seq "seq SPA_STAN" "mpi SPA_STAN" "seq SURF_STAN" "mpi SURF_STAN" "ocl SURF_STAN"\ 
-            "seq RD_STAN" "mpi RD_STAN" "ocl RD_STAN") # "ocl SPA_STAN" is not yet supported
-EXTRA_TESTS=("mpi_seq SPA_EXT" "mpi_seq SPA_STAN" "mpi_seq SURF_EXT" "ocl_seq SURF_EXT" "mpi_seq SURF_STAN"\
-             "ocl_seq SURF_STAN" "mpi_seq RD_EXT" "ocl_seq RD_EXT" "mpi_seq RD_STAN" "ocl_seq RD_STAN"\
-             "seq RD_TRICKY" "mpi RD_TRICKY" "ocl RD_TRICKY" "mpi_seq RD_TRICKY" "ocl_seq RD_TRICKY")
+PREV_TESTS=(seq mpi ocl cuda "seq SPA_EXT" "mpi SPA_EXT" "seq SURF_EXT" "mpi SURF_EXT" "ocl SURF_EXT" "cuda SURF_EXT" \
+            "seq RD_EXT" "mpi RD_EXT" "ocl RD_EXT" "cuda RD_EXT") # "ocl/cuda SPA_EXT" is not yet supported
+CROSS_TESTS=(mpi_seq ocl_seq cuda_seq "seq SPA_STAN" "mpi SPA_STAN" "seq SURF_STAN" "mpi SURF_STAN" "ocl SURF_STAN" \
+            "cuda SURF_STAN" "seq RD_STAN" "mpi RD_STAN" "ocl RD_STAN" "cuda RD_STAN")
+EXTRA_TESTS=("mpi_seq SPA_EXT" "mpi_seq SPA_STAN" "mpi_seq SURF_EXT" "ocl_seq SURF_EXT" "cuda_seq SURF_EXT" \
+             "mpi_seq SURF_STAN" "ocl_seq SURF_STAN" "cuda_seq SURF_STAN" "mpi_seq RD_EXT" "ocl_seq RD_EXT" \
+             "cuda_seq RD_EXT" "mpi_seq RD_STAN" "ocl_seq RD_STAN" "cuda_seq RD_STAN" \
+             "seq RD_TRICKY" "mpi RD_TRICKY" "ocl RD_TRICKY" "cuda RD_TRICKY" \
+             "mpi_seq RD_TRICKY" "ocl_seq RD_TRICKY" "cuda_seq RD_TRICKY")
              # "ocl_seq SPA_EXT" and "ocl_seq SPA_STAN" are not yet supported
 # Process input arguments
 if [ -z "$1" ]; then
@@ -51,23 +53,28 @@ else
   esac
 fi
 MODES=${2:-all}
+EXECDIR="$4"
 OPTIONS=
 if [ -n "$3" ]; then
   OPTIONS="$OPTIONS REFPATH=\"$3\""
 fi
 if [ -n "$4" ]; then
   OPTIONS="$OPTIONS ADDASEQ=\"$4/adda\" ADDASPASEQ=\"$4/adda_spa\" ADDAMPI=\"$4/adda_mpi\""
-  OPTIONS="$OPTIONS ADDASPAMPI=\"$4/adda_spa_mpi\" ADDAOCL=\"$4/adda_ocl\" ADDASPAOCL=\"$4/adda_spa_ocl\""
+  OPTIONS="$OPTIONS ADDASPAMPI=\"$4/adda_spa_mpi\" ADDAOCL=\"$4/adda_ocl\" ADDACUDA=\"$4/adda_cuda\""
+  OPTIONS="$OPTIONS ADDASPAOCL=\"$4/adda_spa_ocl\""
   # the last one is not yet supported
 fi
 
 # auxiliary function
 function check_mode {
   # returns 0 (true) if first word of $1 is a valid mode (with respect to $MODES)
+  local mode=${1%% *}
   if [ "$MODES" == "all" ]; then
+    if [[ "$mode" == *cuda* && ! -f "${EXECDIR:-./../../src/cuda}/adda_cuda" && ! -f "${EXECDIR:-./../../src/cuda}/adda_cuda.exe" ]]; then
+      return 1
+    fi
     return 0
   fi
-  local mode=${1%% *}
   # simplified left and right word boundaries
   local bl="(^|\s)"
   local br="($|\s)"
@@ -111,7 +118,10 @@ function test_all_execs {
     # if check_mode spa; then
     #   test_file_exe "$1/adda_spa_ocl"
     # fi
-  fi  
+  fi
+  if [ "$MODES" != "all" ] && check_mode cuda; then
+    test_file_exe "$1/adda_cuda"
+  fi
 }
 if [[ -n "$3" && "$1" == "prev" ]]; then
   # In principle, we can test some default folders, even if $3 is not given. Even parse comp2exec for current default

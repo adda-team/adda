@@ -22,6 +22,7 @@
 #include "debug.h"
 #include "fft.h"
 #include "function.h"
+#include "cudacore.h"
 #include "io.h"
 #include "oclcore.h"
 #include "os.h"
@@ -392,7 +393,7 @@ PARSE_FUNC(dir);
 PARSE_FUNC(dpl);
 PARSE_FUNC(eps);
 PARSE_FUNC(eq_rad);
-#ifdef OPENCL
+#if defined(OPENCL) || defined(ADDA_CUDA)
 PARSE_FUNC(gpu);
 #endif
 #ifndef SPARSE
@@ -489,9 +490,9 @@ static struct opt_struct options[]={
 		"defined by some shapes themselves, then this option can be used to override the internal specification and "
 		"scale the shape.\n"
 		"Default: determined by the value of '-size' or by '-grid', '-dpl', '-lambda', and '-rect_dip'.",1,NULL},
-#ifdef OPENCL
+#if defined(OPENCL) || defined(ADDA_CUDA)
 	{PAR(gpu),"<index>","Specifies index of GPU that should be used (starting from 0). Relevant only for OpenCL "
-		"version of ADDA, running on a system with several GPUs.\n"
+		"and CUDA versions of ADDA, running on a system with several GPUs.\n"
 		"Default: 0",1,NULL},
 #endif
 #ifndef SPARSE
@@ -1142,7 +1143,7 @@ PARSE_FUNC(eq_rad)
 	ScanDoubleError(argv[1],&a_eq);
 	TestPositive(a_eq,"equivalent radius");
 }
-#ifdef OPENCL
+#if defined(OPENCL) || defined(ADDA_CUDA)
 PARSE_FUNC(gpu)
 {
 	ScanIntError(argv[1],&gpuInd);
@@ -1759,6 +1760,8 @@ PARSE_FUNC(V)
 #	ifdef OCL_BLAS
 		printf("Linked to clBLAS version %d.%d.%d\n",clblasVersionMajor,clblasVersionMinor,clblasVersionPatch);
 #	endif
+#elif defined(ADDA_CUDA)
+		CudaPrintVersion();
 #elif defined(ADDA_MPI)
 		// Version of MPI standard is specified
 		printf("Parallel version conforming to MPI standard %d.%d\n",RUN_MPI_VER_REQ,RUN_MPI_SUBVER_REQ);
@@ -2070,7 +2073,7 @@ void InitVariables(void)
 #ifdef WINDOWS
 	emulLinebuf=false;
 #endif
-#ifdef OPENCL
+#if defined(OPENCL) || defined(ADDA_CUDA)
 	gpuInd=0;
 #endif
 	/* TO ADD NEW COMMAND LINE OPTION
@@ -2311,7 +2314,7 @@ void VariablesInterconnect(void)
 		propAlongZ=0;
 		if (sym_type==SYM_ENF && scat_plane) PrintError("Enforcing symmetry for incident propagation not along the "
 			"z-axis in combination with defining scattering directions relative to z-axis is not supported");
-		temp=sqrt(1-prop_0[2]*prop_0[2]);
+		temp=hypot(prop_0[0],prop_0[1]);
 		incPolX_0[0]=prop_0[0]*prop_0[2]/temp;
 		incPolX_0[1]=prop_0[1]*prop_0[2]/temp;
 		incPolX_0[2]=-temp;
@@ -2648,6 +2651,8 @@ void PrintInfo(void)
 #	elif defined(CLFFT_APPLE)
 		fprintf(logfile,"by Apple\n");
 #	endif
+#elif defined(ADDA_CUDA) && !defined(SPARSE)
+		fprintf(logfile,"CUDA FFT algorithm: cuFFT\n");
 #endif
 		// log Iterative Method
 		fprintf(logfile,"Iterative Method: ");
