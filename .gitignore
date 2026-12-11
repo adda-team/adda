@@ -13,3 +13,6 @@
 
 # for VS Code
 /.vscode
+*.xml
+/.cproject
+misc/ADDAwrapper/__pycache__/

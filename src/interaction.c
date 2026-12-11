@@ -173,8 +173,8 @@ static inline void UnitsGridToCoord(const int i,const int j,const int k,double q
 
 //=====================================================================================================================
 
-static inline void InterParams(double qvec[static 3],double qmunu[static 6],double *rr,double *invr3,double *kr,
-	double *kr2)
+static inline void InterParams(double qvec[static 3],double qmunu[static 6],double *rr,double *invr3,doublecomplex *kr,
+		doublecomplex *kr2)
 /* some common variables needed by the interaction functions - needed for all except IGT
  * makes |qvec|=1
  * It will probably break down for qvec=0, so if any interaction term is required for zero argument, a new function need
@@ -323,19 +323,19 @@ static inline void InterTerm_core(const double kr,const double kr2,const double 
 //=====================================================================================================================
 
 static inline doublecomplex accImExp(const double x)
-// Without SSE3, this is just an alias for imExp
+// Without SSE3, this is just an alias for imExpReal
 {
-	return imExp(x);
+	return imExpReal(x);
 }
 
 
 //=====================================================================================================================
 
-static inline void InterTerm_core(const double kr,const double kr2,const double invr3,const double qmunu[static 6],
+static inline void InterTerm_core(const doublecomplex kr,const doublecomplex kr2,const double invr3,const double qmunu[static 6],
 	doublecomplex *expval,doublecomplex result[static 6])
 // Core routine that calculates the point interaction term between two voxels
 {
-	const double t1=(3-kr2), t2=-3*kr, t3=(kr2-1);
+	const doublecomplex t1=(3-kr2), t2=-3*kr, t3=(kr2-1);
 	*expval=invr3*imExp(kr);
 
 #define INTERACT_DIAG(ind) { result[ind] = ((t1*qmunu[ind]+t3) + I*(kr+t2*qmunu[ind]))*(*expval); }
@@ -363,10 +363,15 @@ static inline void InterTerm_poi(double qvec[static 3],doublecomplex result[stat
 {
 	// standard variable definitions used for functions InterParams and InterTerm_core
 	double qmunu[6]; // normalized outer-product {qxx,qxy,qxz,qyy,qyz,qzz}
-	double rr,invr3,kr,kr2; // |R|, |R|^-3, kR, (kR)^2
-	doublecomplex expval; // exp(ikR)/|R|^3
+	double rr,rn,invr3; // |R|, |R/d|, |R|^-3
+	doublecomplex kr,kr2,expval; // kR, (kR)^2, exp(ikR)/|R|^3
 
-	InterParams(qvec,qmunu,&rr,&invr3,&kr,&kr2);
+	{ // kR is complex in InterParams (absorbing host); these formulations use only its real part
+		doublecomplex krc,kr2c;
+		InterParams(qvec,qmunu,&rr,&invr3,&krc,&kr2c);
+		kr=creal(krc);
+		kr2=creal(kr2c);
+	}
 	InterTerm_core(kr,kr2,invr3,qmunu,&expval,result);
 	PRINT_GVAL;
 }
@@ -400,7 +405,12 @@ static inline void InterTerm_fcd(double qvec[static 3],doublecomplex result[stat
 	// next line should never happen
 	if (rectDip) LogError(ONE_POS,"Incompatibility error in InterTerm_fcd");
 
-	InterParams(qvec,qmunu,&rr,&invr3,&kr,&kr2);
+	{ // kR is complex in InterParams (absorbing host); these formulations use only its real part
+		doublecomplex krc,kr2c;
+		InterParams(qvec,qmunu,&rr,&invr3,&krc,&kr2c);
+		kr=creal(krc);
+		kr2=creal(kr2c);
+	}
 	InterTerm_core(kr,kr2,invr3,qmunu,&expval,result);
 
 	kfr=PI*rr/gridspace; // k_F*r, for FCD
@@ -449,7 +459,12 @@ static inline void InterTerm_fcd_st(double qvec[static 3],doublecomplex result[s
 	// next line should never happen
 	if (rectDip) LogError(ONE_POS,"Incompatibility error in InterTerm_fcd_st");
 
-	InterParams(qvec,qmunu,&rr,&invr3,&kr,&kr2);
+	{ // kR is complex in InterParams (absorbing host); these formulations use only its real part
+		doublecomplex krc,kr2c;
+		InterParams(qvec,qmunu,&rr,&invr3,&krc,&kr2c);
+		kr=creal(krc);
+		kr2=creal(kr2c);
+	}
 	InterTerm_core(kr,kr2,invr3,qmunu,&expval,result);
 
 	kfr=PI*rr/gridspace; // k_F*r, for FCD
@@ -556,7 +571,12 @@ static inline void InterTerm_nloc_both(double qvec[static 3],doublecomplex resul
 	// next line should never happen
 	if (rectDip) LogError(ONE_POS,"Incompatibility error in InterTerm_nloc_both");
 
-	InterParams(qvec,qmunu,&rr,&invr3,&kr,&kr2);
+	{ // kR is complex in InterParams (absorbing host); these formulations use only its real part
+		doublecomplex krc,kr2c;
+		InterParams(qvec,qmunu,&rr,&invr3,&krc,&kr2c);
+		kr=creal(krc);
+		kr2=creal(kr2c);
+	}
 	rn=rr/gridspace;
 	if (nloc_Rp==0) {
 		if (rr==0) LogError(ALL_POS,"Non-local interaction is not defined for both R and Rp equal to 0");
@@ -607,14 +627,17 @@ static inline void InterTerm_igt(double qvec[static 3],doublecomplex result[stat
 // Interaction term between two voxels with integration of Green's tensor. See InterTerm_poi for more details.
 {
 	double tmp[12];
+
 	int comp,ifail;
+	if (cimag(WaveNum)!=0) PrintError("IGT interaction supports only real wavevector (i.e., non-absorbing medium) ");
+	double RealWaveNum=creal(WaveNum);
 
 	if (igt_lim==UNDEF || DotProd(qvec,qvec)<=igtLimR2 ) {
 		/* passing complex vectors from Fortran to C is not necessarily portable (at least requires extra effort in
 		 * the Fortran code. So we do it through double. This is not bad for performance, since double is anyway used
 		 * internally for integration in this Fortran routine.
 		 */
-		propaespacelibreintadda_(qvec,&WaveNum,&dsX,&dsY,&dsZ,&igt_eps,tmp,&ifail);
+		propaespacelibreintadda_(qvec,&RealWaveNum,&dsX,&dsY,&dsZ,&igt_eps,tmp,&ifail);
 		if (ifail!=0) {
 			if (ifail==1) LogWarning(EC_WARN,ALL_POS,"Failed to reach relative accuracy of %g for Green's tensor "
 				"integration for distance "GFORMDEF3V,igt_eps,COMP3V(qvec));
@@ -681,7 +704,7 @@ static inline void ReflTerm_core(const double kr,const double kr2,const double i
 {
 	// this is a modification of InterTerm_core, multiplying by refl. coef. and inverting z-components
 	const double t1=(3-kr2), t2=-3*kr, t3=(kr2-1);
-	*expval=invr3*imExp(kr);
+	*expval=invr3*imExpReal(kr);
 	doublecomplex scale=surfRCn*(*expval);
 
 #define INTERACT_DIAG(ind) { result[ind] = ((t1*qmunu[ind]+t3) + I*(kr+t2*qmunu[ind]))*scale; }
@@ -712,7 +735,12 @@ static inline void ReflTerm_img(double qvec[static 3],doublecomplex result[stati
 	double rr,invr3,kr,kr2; // |R|, |R|^-3, kR, (kR)^2
 	doublecomplex expval; // exp(ikR)/|R|^3
 
-	InterParams(qvec,qmunu,&rr,&invr3,&kr,&kr2);
+	{ // kR is complex in InterParams (absorbing host); these formulations use only its real part
+		doublecomplex krc,kr2c;
+		InterParams(qvec,qmunu,&rr,&invr3,&krc,&kr2c);
+		kr=creal(krc);
+		kr2=creal(kr2c);
+	}
 	ReflTerm_core(kr,kr2,invr3,qmunu,&expval,result);
 }
 
@@ -726,7 +754,7 @@ static inline void SingleSomIntegral(double rho,const double z,doublecomplex val
  */
 {
 	// TODO: these scales can be removed by changes in som_init to use proper wavenumber instead of 2*pi
-	const double scale=WaveNum/TWO_PI;
+	const double scale=creal(WaveNum)/TWO_PI;
 	const double isc=pow(scale,3); // this is subject to under/overflow
 
 	evlua(z*scale,rho*scale,vals,vals+1,vals+2,vals+3,0);
@@ -845,7 +873,12 @@ void ReflTerm_som_int(const int i,const int j,const int k,doublecomplex result[s
 	double rr,invr3,kr,kr2; // |R|, |R|^-3, kR, (kR)^2
 	doublecomplex expval; // exp(ikR)/|R|^3
 	UnitsGridToCoordShift(i,j,k,qvec);
-	InterParams(qvec,qmunu,&rr,&invr3,&kr,&kr2);
+	{ // kR is complex in InterParams (absorbing host); these formulations use only its real part
+		doublecomplex krc,kr2c;
+		InterParams(qvec,qmunu,&rr,&invr3,&krc,&kr2c);
+		kr=creal(krc);
+		kr2=creal(kr2c);
+	}
 	ReflTerm_core(kr,kr2,invr3,qmunu,&expval,result);
 
 	// second, Sommerfeld integral part
@@ -882,7 +915,12 @@ void ReflTerm_som_real(const double qvec[static restrict 3],doublecomplex result
 	doublecomplex expval; // exp(ikR)/|R|^3
 	double qv[3]; // copy of qvec
 	vCopy(qvec,qv);
-	InterParams(qv,qmunu,&rr,&invr3,&kr,&kr2);
+	{ // kR is complex in InterParams (absorbing host); these formulations use only its real part
+		doublecomplex krc,kr2c;
+		InterParams(qv,qmunu,&rr,&invr3,&krc,&kr2c);
+		kr=creal(krc);
+		kr2=creal(kr2c);
+	}
 	ReflTerm_core(kr,kr2,invr3,qmunu,&expval,result);
 
 	// second, Sommerfeld integral part

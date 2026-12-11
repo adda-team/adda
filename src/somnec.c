@@ -29,6 +29,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "cmplx.h"
+
 // TODO: replace the following by standard boolean
 #ifndef TRUE
 #define TRUE 1
@@ -65,6 +67,7 @@
  * Also, tsmag below may affect the accuracy. Currently, the relative errors due to tsmag is <= 3e-7
  * TODO: increase accuracy of constants above to double (or even extended). The same for constants hardwired in the code
  */
+
 #define MAXH 500
 #define CRIT 1E-4
 #define NM   131072
@@ -95,17 +98,6 @@ static bool denser; // whether the substrate material is denser than the upper m
 
 // common /cntour/
 static complex double a,b;
-
-//======================================================================================================================
-
-// a single function from cmplx.h not to include the whole file
-static inline double cAbs2(const complex double z)
-// square of absolute value of complex number; |z|^2
-{
-	return creal(z)*creal(z) + cimag(z)*cimag(z);
-}
-
-//======================================================================================================================
 
 void som_init(complex double epscf)
 {

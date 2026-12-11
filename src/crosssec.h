@@ -23,7 +23,8 @@ void CalcField(doublecomplex ebuff[static restrict 3],const double n[static rest
 void InitRotation(void);
 double ExtCross(const double * restrict incPol);
 double AbsCross(void);
-double DecayCross(void);
+double EnhCross(void);
+void CrossSec_VolumeIntegral(double CscaTotal_CextTotal[static restrict 2]);
 double ScaCross(const char *f_suf);
 void ReadAlldirParms(const char * restrict fname);
 void ReadAvgParms(const char * restrict fname);
