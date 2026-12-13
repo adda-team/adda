@@ -119,13 +119,13 @@ void InitRotation (void)
 	 * side and positive x-direction is in the right side (left and right is with respect to the possible rotation of
 	 * ex,ey over the z-axis
 	 */
-	if (prop_0[2]==1) vCopy(incPolX_0,ex);
-	else if (prop_0[2]==-1) vMultScal(-1,incPolX_0,ex);
+	if (propAlongZ>0) vCopy(incPolX_0,ex);
+	else if (propAlongZ<0) vMultScal(-1,incPolX_0,ex);
 	else {
-		ex[0]=prop_0[0];
-		ex[1]=prop_0[1];
+		double tmp=hypot(prop_0[0],prop_0[1]);
+		ex[0]=prop_0[0]/tmp;
+		ex[1]=prop_0[1]/tmp;
 		ex[2]=0;
-		vNormalize(ex);
 	}
 	MatrVec(beta_matr,ex,exSP);
 	// if needed rotate beam center
